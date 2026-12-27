@@ -117,9 +117,9 @@ async function main() {
   );
   if (eagerMp4s > 0) throw new Error(`Expected no MP4 downloads before playback, found ${eagerMp4s}`);
 
-  const videoCard = page.locator(".card").filter({ has: page.locator("video[controls]") }).first();
+  const videoCard = page.locator(".card").filter({ has: page.locator(".video-toggle") }).first();
   if (!(await videoCard.count())) throw new Error("Expected an inline video card");
-  const video = videoCard.locator("video[controls]").first();
+  const video = videoCard.locator("video").first();
   const videoAttrs = await video.evaluate((el) => ({
     poster: el.getAttribute("poster"),
     preload: el.getAttribute("preload"),
@@ -130,22 +130,18 @@ async function main() {
   if (!videoAttrs.poster || videoAttrs.preload !== "none" || !videoAttrs.playsinline || videoAttrs.src) {
     throw new Error(`Video card is missing lazy playback attributes: ${JSON.stringify(videoAttrs)}`);
   }
-  await video.scrollIntoViewIfNeeded();
+  await videoCard.locator(".video-toggle").scrollIntoViewIfNeeded();
   await video.evaluate((el) => {
     el.dataset.verify = "inline-video";
   });
-  await video.click();
-  await video.evaluate(async (el) => {
-    if (!el.getAttribute("src") && el.dataset.src) el.src = el.dataset.src;
-    await el.play();
-  });
+  await videoCard.locator(".video-toggle").click();
   await page.waitForFunction(
     () => {
       const el = document.querySelector('video[data-verify="inline-video"]');
-      return el && !el.paused && el.currentTime > 0;
+      return el && el.controls && !el.paused && el.currentTime > 0;
     },
     null,
-    { timeout: 20000 },
+    { timeout: 30000 },
   );
 
   const gifCard = page.locator(".card").filter({ has: page.locator(".gif-toggle") }).first();
@@ -159,7 +155,7 @@ async function main() {
       return videoEl && videoEl.loop && videoEl.muted && !videoEl.paused;
     },
     null,
-    { timeout: 20000 },
+    { timeout: 30000 },
   );
   await gifToggle.click();
   const gifPaused = await gifCard.locator("video").evaluate((el) => el.paused);

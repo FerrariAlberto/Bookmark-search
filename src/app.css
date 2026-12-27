@@ -398,7 +398,8 @@ html[data-theme="light"] .theme-icon {
   height: 220px;
 }
 
-.gif-toggle {
+.gif-toggle,
+.video-toggle {
   position: absolute;
   inset: 0;
   border: 0;

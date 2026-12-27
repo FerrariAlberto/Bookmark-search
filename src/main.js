@@ -7,6 +7,7 @@ const DIMS = 384;
 const VISUAL_DIMS = 512;
 const PAGE_SIZE = 40;
 const THEME_KEY = "bookmark-search-theme";
+const blobUrls = [];
 
 const state = {
   bookmarks: [],
@@ -150,10 +151,27 @@ function renderPosterFallback(bookmark, media) {
   return itemEl;
 }
 
-function attachVideoSource(video) {
-  if (!video.getAttribute("src") && video.dataset.src) {
-    video.src = video.dataset.src;
+async function attachVideoSource(video) {
+  if (video.dataset.ready === "1") return;
+  if (video.dataset.loading === "1") {
+    await new Promise((resolve, reject) => {
+      video.addEventListener("loadeddata", resolve, { once: true });
+      video.addEventListener("error", () => reject(new Error("video failed")), { once: true });
+    });
+    return;
   }
+  video.dataset.loading = "1";
+  const response = await fetch(video.dataset.src, { referrerPolicy: "no-referrer" });
+  if (!response.ok) throw new Error(`video HTTP ${response.status}`);
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  blobUrls.push(objectUrl);
+  await new Promise((resolve, reject) => {
+    video.addEventListener("loadeddata", resolve, { once: true });
+    video.addEventListener("error", () => reject(new Error("video failed")), { once: true });
+    video.src = objectUrl;
+  });
+  video.dataset.ready = "1";
 }
 
 function renderPlayableMedia(bookmark, media) {
@@ -163,6 +181,7 @@ function renderPlayableMedia(bookmark, media) {
   video.poster = media.preview_image_url || "";
   video.playsInline = true;
   video.setAttribute("playsinline", "");
+  video.setAttribute("referrerpolicy", "no-referrer");
   video.preload = "none";
   video.dataset.src = media.url;
   video.setAttribute("aria-label", media.alt_text || (media.type === "animated_gif" ? "Animated GIF" : "Video"));
@@ -170,47 +189,48 @@ function renderPlayableMedia(bookmark, media) {
     video.loop = true;
     video.muted = true;
     video.defaultMuted = true;
-  } else {
-    video.controls = true;
   }
 
   const fallback = () => {
     itemEl.replaceWith(renderPosterFallback(bookmark, media));
   };
-  video.addEventListener("error", fallback);
-  video.addEventListener("pointerdown", () => attachVideoSource(video));
-  video.addEventListener("play", () => attachVideoSource(video));
+  video.addEventListener("error", () => {
+    if (video.dataset.ready === "1") fallback();
+  });
 
   itemEl.append(video);
 
-  if (media.type === "animated_gif") {
-    const overlay = document.createElement("button");
-    overlay.type = "button";
-    overlay.className = "gif-toggle";
-    overlay.setAttribute("aria-label", "Play GIF");
-    overlay.textContent = "Play";
-    overlay.addEventListener("click", async () => {
-      attachVideoSource(video);
-      try {
-        if (video.paused) {
-          await video.play();
-          overlay.textContent = "Pause";
-          overlay.setAttribute("aria-label", "Pause GIF");
-          itemEl.classList.add("playing");
-        } else {
-          video.pause();
-          overlay.textContent = "Play";
-          overlay.setAttribute("aria-label", "Play GIF");
-          itemEl.classList.remove("playing");
+  const overlay = document.createElement("button");
+  overlay.type = "button";
+  overlay.className = media.type === "animated_gif" ? "gif-toggle" : "video-toggle";
+  overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Play GIF" : "Play video");
+  overlay.textContent = "Play";
+  overlay.addEventListener("click", async () => {
+    try {
+      if (video.paused) {
+        overlay.textContent = "Loading…";
+        await attachVideoSource(video);
+        await video.play();
+        overlay.textContent = "Pause";
+        overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Pause GIF" : "Pause video");
+        itemEl.classList.add("playing");
+        if (media.type !== "animated_gif") {
+          video.controls = true;
+          overlay.hidden = true;
         }
-      } catch {
-        fallback();
+      } else {
+        video.pause();
+        overlay.hidden = false;
+        overlay.textContent = "Play";
+        overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Play GIF" : "Play video");
+        itemEl.classList.remove("playing");
       }
-    });
-    itemEl.append(overlay);
-  } else {
-    video.addEventListener("click", () => attachVideoSource(video));
-  }
+    } catch {
+      fallback();
+    }
+  });
+  itemEl.append(overlay);
+  if (media.type !== "animated_gif") video.controls = false;
 
   const badge = document.createElement("span");
   badge.className = "media-badge";
@@ -505,6 +525,8 @@ function renderCard(item) {
 function renderResults() {
   state.ranked = rankDocuments();
   const visible = state.ranked.slice(0, state.visibleCount);
+  for (const url of blobUrls) URL.revokeObjectURL(url);
+  blobUrls.length = 0;
   els.results.innerHTML = "";
   const frag = document.createDocumentFragment();
   for (const item of visible) frag.append(renderCard(item));
@@ -638,12 +660,12 @@ async function startModels() {
     state.textReady = true;
     setPill("pill-loading", "Loading visual…");
     await updateQueryVectors();
-    renderResults();
+    if (state.query.trim()) renderResults();
     await workerCall("load-visual");
     state.visualReady = true;
     setPill("pill-ready", "Search ready");
     await updateQueryVectors();
-    renderResults();
+    if (state.query.trim()) renderResults();
   } catch (error) {
     if (state.textReady) setPill("pill-ready", "Text search ready");
     else setPill("pill-loading", "Keyword search only");
