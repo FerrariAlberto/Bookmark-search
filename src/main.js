@@ -101,6 +101,124 @@ function mediaPreview(item) {
   return item.preview_image_url || item.url;
 }
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to the textarea fallback.
+    }
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
+function renderPosterFallback(bookmark, media) {
+  const itemEl = document.createElement("a");
+  itemEl.className = "media-item";
+  itemEl.href = bookmark.url;
+  itemEl.target = "_blank";
+  itemEl.rel = "noopener noreferrer";
+  const img = document.createElement("img");
+  img.loading = "lazy";
+  img.alt = media.alt_text || "";
+  img.src = mediaPreview(media);
+  img.addEventListener("error", () => {
+    itemEl.remove();
+  });
+  itemEl.append(img);
+  if (media.type === "video" || media.type === "animated_gif") {
+    const badge = document.createElement("span");
+    badge.className = "media-badge";
+    badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
+    itemEl.append(badge);
+  }
+  return itemEl;
+}
+
+function attachVideoSource(video) {
+  if (!video.getAttribute("src") && video.dataset.src) {
+    video.src = video.dataset.src;
+  }
+}
+
+function renderPlayableMedia(bookmark, media) {
+  const itemEl = document.createElement("div");
+  itemEl.className = "media-item playable";
+  const video = document.createElement("video");
+  video.poster = media.preview_image_url || "";
+  video.playsInline = true;
+  video.setAttribute("playsinline", "");
+  video.preload = "none";
+  video.dataset.src = media.url;
+  video.setAttribute("aria-label", media.alt_text || (media.type === "animated_gif" ? "Animated GIF" : "Video"));
+  if (media.type === "animated_gif") {
+    video.loop = true;
+    video.muted = true;
+    video.defaultMuted = true;
+  } else {
+    video.controls = true;
+  }
+
+  const fallback = () => {
+    itemEl.replaceWith(renderPosterFallback(bookmark, media));
+  };
+  video.addEventListener("error", fallback);
+  video.addEventListener("pointerdown", () => attachVideoSource(video));
+  video.addEventListener("play", () => attachVideoSource(video));
+
+  itemEl.append(video);
+
+  if (media.type === "animated_gif") {
+    const overlay = document.createElement("button");
+    overlay.type = "button";
+    overlay.className = "gif-toggle";
+    overlay.setAttribute("aria-label", "Play GIF");
+    overlay.textContent = "Play";
+    overlay.addEventListener("click", async () => {
+      attachVideoSource(video);
+      try {
+        if (video.paused) {
+          await video.play();
+          overlay.textContent = "Pause";
+          overlay.setAttribute("aria-label", "Pause GIF");
+          itemEl.classList.add("playing");
+        } else {
+          video.pause();
+          overlay.textContent = "Play";
+          overlay.setAttribute("aria-label", "Play GIF");
+          itemEl.classList.remove("playing");
+        }
+      } catch {
+        fallback();
+      }
+    });
+    itemEl.append(overlay);
+  } else {
+    video.addEventListener("click", () => attachVideoSource(video));
+  }
+
+  const badge = document.createElement("span");
+  badge.className = "media-badge";
+  badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
+  itemEl.append(badge);
+  return itemEl;
+}
+
 function matchesFilters(doc) {
   if (state.media === "video" && !doc.hasVideo) return false;
   if (state.media === "photo" && !doc.hasPhoto) return false;
@@ -323,26 +441,11 @@ function renderCard(item) {
     const grid = document.createElement("div");
     grid.className = `media-grid${bookmark.media.length === 1 ? " single" : ""}`;
     for (const media of bookmark.media.slice(0, 4)) {
-      const itemEl = document.createElement("a");
-      itemEl.className = "media-item";
-      itemEl.href = bookmark.url;
-      itemEl.target = "_blank";
-      itemEl.rel = "noopener noreferrer";
-      const img = document.createElement("img");
-      img.loading = "lazy";
-      img.alt = media.alt_text || "";
-      img.src = mediaPreview(media);
-      img.addEventListener("error", () => {
-        itemEl.remove();
-      });
-      itemEl.append(img);
-      if (media.type === "video" || media.type === "animated_gif") {
-        const badge = document.createElement("span");
-        badge.className = "media-badge";
-        badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
-        itemEl.append(badge);
+      if ((media.type === "video" || media.type === "animated_gif") && media.url) {
+        grid.append(renderPlayableMedia(bookmark, media));
+      } else {
+        grid.append(renderPosterFallback(bookmark, media));
       }
-      grid.append(itemEl);
     }
     card.append(grid);
   }
@@ -368,16 +471,33 @@ function renderCard(item) {
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
+  const buttons = document.createElement("div");
+  buttons.className = "card-buttons";
   const open = document.createElement("a");
   open.className = "open-x";
   open.href = bookmark.url;
   open.target = "_blank";
   open.rel = "noopener noreferrer";
   open.textContent = "Open on X";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "copy-link";
+  copy.textContent = "Copy link";
+  copy.setAttribute("aria-label", "Copy link to original post");
+  copy.addEventListener("click", async () => {
+    const ok = await copyText(bookmark.url);
+    copy.textContent = ok ? "Copied!" : "Copy failed";
+    copy.classList.toggle("copied", ok);
+    window.setTimeout(() => {
+      copy.textContent = "Copy link";
+      copy.classList.remove("copied");
+    }, 1400);
+  });
+  buttons.append(open, copy);
   const match = document.createElement("div");
   match.className = "match";
   match.textContent = reason || "";
-  actions.append(open, match);
+  actions.append(buttons, match);
   card.append(actions);
   return card;
 }

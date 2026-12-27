@@ -15,7 +15,7 @@ The site is fully static: no API keys, no backend. GitHub Pages hosts the built 
 3. `visual_caption`, `visual_ocr`, and `visual_tags` are indexed in both BM25 and the MiniLM text embeddings.
 4. Incremental caches live in `.cache/index/` and `data/index-cache/`, keyed by bookmark `id` plus text/media hashes. Unchanged bookmarks are reused, so adding one new bookmark only runs ffmpeg, Florence, CLIP, and MiniLM on that item.
 5. The browser loads the index immediately and runs BM25 keyword search with multilingual 3D/VFX synonym expansion. Comma-separated queries are split into concepts and ranked by whole-query relevance plus per-concept coverage. In the background it loads the same quantized text and CLIP text models, then re-ranks with a hybrid score.
-6. Results are paginated 40 cards at a time. A service worker caches the app shell and index.
+6. Results are paginated 40 cards at a time. Each card has a Copy link button for the original X URL. Videos and GIFs play inline from their `.mp4` URLs, with poster frames and `preload="none"` so a page of cards does not download every clip at once. A service worker caches the app shell and index.
 
 ## Run locally
 

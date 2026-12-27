@@ -64,6 +64,7 @@ async function main() {
     deviceScaleFactor: 1,
     isMobile: true,
     hasTouch: true,
+    permissions: ["clipboard-read", "clipboard-write"],
     userAgent:
       "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
   });
@@ -97,6 +98,78 @@ async function main() {
   await page.evaluate(() => document.getElementById("load-more").click());
   const afterMore = await page.locator(".card").count();
   if (afterMore !== 80) throw new Error(`Expected 80 cards after Load more, found ${afterMore}`);
+
+  const copyButtons = await page.locator(".copy-link").count();
+  if (copyButtons !== afterMore) throw new Error(`Expected a Copy link button on every card, found ${copyButtons}`);
+  const firstCard = page.locator(".card").first();
+  const firstUrl = await firstCard.locator(".open-x").getAttribute("href");
+  await firstCard.locator(".copy-link").click();
+  await page.waitForFunction(
+    () => document.querySelector(".card .copy-link")?.textContent === "Copied!",
+    null,
+    { timeout: 3000 },
+  );
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  if (copied !== firstUrl) throw new Error(`Copy link wrote ${copied}, expected ${firstUrl}`);
+
+  const eagerMp4s = await page.evaluate(() =>
+    performance.getEntriesByType("resource").filter((entry) => /\.mp4(\?|$)/i.test(entry.name)).length,
+  );
+  if (eagerMp4s > 0) throw new Error(`Expected no MP4 downloads before playback, found ${eagerMp4s}`);
+
+  const videoCard = page.locator(".card").filter({ has: page.locator("video[controls]") }).first();
+  if (!(await videoCard.count())) throw new Error("Expected an inline video card");
+  const video = videoCard.locator("video[controls]").first();
+  const videoAttrs = await video.evaluate((el) => ({
+    poster: el.getAttribute("poster"),
+    preload: el.getAttribute("preload"),
+    playsinline: el.hasAttribute("playsinline"),
+    src: el.getAttribute("src"),
+    dataSrc: el.dataset.src,
+  }));
+  if (!videoAttrs.poster || videoAttrs.preload !== "none" || !videoAttrs.playsinline || videoAttrs.src) {
+    throw new Error(`Video card is missing lazy playback attributes: ${JSON.stringify(videoAttrs)}`);
+  }
+  await video.scrollIntoViewIfNeeded();
+  await video.evaluate((el) => {
+    el.dataset.verify = "inline-video";
+  });
+  await video.click();
+  await video.evaluate(async (el) => {
+    if (!el.getAttribute("src") && el.dataset.src) el.src = el.dataset.src;
+    await el.play();
+  });
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('video[data-verify="inline-video"]');
+      return el && !el.paused && el.currentTime > 0;
+    },
+    null,
+    { timeout: 20000 },
+  );
+
+  const gifCard = page.locator(".card").filter({ has: page.locator(".gif-toggle") }).first();
+  if (!(await gifCard.count())) throw new Error("Expected an inline GIF card");
+  const gifToggle = gifCard.locator(".gif-toggle").first();
+  await gifToggle.scrollIntoViewIfNeeded();
+  await gifToggle.click();
+  await page.waitForFunction(
+    () => {
+      const videoEl = document.querySelector(".gif-toggle")?.parentElement?.querySelector("video");
+      return videoEl && videoEl.loop && videoEl.muted && !videoEl.paused;
+    },
+    null,
+    { timeout: 20000 },
+  );
+  await gifToggle.click();
+  const gifPaused = await gifCard.locator("video").evaluate((el) => el.paused);
+  if (!gifPaused) throw new Error("GIF tap-to-pause did not pause playback");
+
+  await mkdir("/opt/cursor/artifacts", { recursive: true });
+  await firstCard.locator(".copy-link").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_copy_link.png" });
+  await videoCard.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_inline_video.png" });
 
   await page.fill("#search-input", "fire");
   await page.waitForTimeout(250);
