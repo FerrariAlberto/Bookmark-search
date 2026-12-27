@@ -130,22 +130,32 @@ async function main() {
     if (!video) throw new Error(`Expected a ${kind} card`);
     await video.scrollIntoViewIfNeeded();
     await page.waitForFunction(
-      (el) => el && !el.paused && el.readyState >= 2 && el.muted && el.playsInline && el.loop,
+      (el) =>
+        el &&
+        !el.paused &&
+        el.currentTime > 0 &&
+        el.readyState >= 2 &&
+        el.muted &&
+        el.playsInline &&
+        el.loop &&
+        String(el.currentSrc || "").includes("video.twimg.com"),
       video,
       { timeout: 30000 },
     );
     const state = await video.evaluate((el) => ({
       paused: el.paused,
+      currentTime: el.currentTime,
       readyState: el.readyState,
       controls: el.controls,
       muted: el.muted,
       autoplay: el.autoplay,
       playsinline: el.hasAttribute("playsinline"),
+      currentSrc: el.currentSrc,
     }));
     if (kind === "video" && !state.controls) throw new Error("Videos should keep native controls");
     if (kind === "animated_gif" && state.controls) throw new Error("GIFs should loop without native controls");
-    if (state.paused || state.readyState < 2 || !state.muted || !state.autoplay || !state.playsinline) {
-      throw new Error(`${kind} did not autoplay: ${JSON.stringify(state)}`);
+    if (state.paused || state.currentTime <= 0 || !String(state.currentSrc).includes("video.twimg.com")) {
+      throw new Error(`${kind} did not autoplay from video.twimg.com: ${JSON.stringify(state)}`);
     }
     return video;
   }
@@ -182,6 +192,7 @@ async function main() {
   }
   await page.evaluate(() => window.scrollTo(0, 0));
   await assertAutoplay("video");
+  await assertAutoplay("animated_gif");
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_grid_2x2.png" });
   await page.click("#view-list");
   await page.waitForFunction(() => !document.getElementById("results")?.classList.contains("grid"));

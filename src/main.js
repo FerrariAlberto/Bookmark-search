@@ -8,7 +8,6 @@ const VISUAL_DIMS = 512;
 const PAGE_SIZE = 40;
 const THEME_KEY = "bookmark-search-theme";
 const VIEW_KEY = "bookmark-search-view";
-const blobUrls = [];
 let mediaObserver = null;
 
 const state = {
@@ -171,27 +170,16 @@ function renderPosterFallback(bookmark, media) {
   return itemEl;
 }
 
-async function attachVideoSource(video) {
-  if (video.dataset.ready === "1") return;
-  if (video.dataset.loading === "1") {
-    await new Promise((resolve, reject) => {
-      video.addEventListener("loadeddata", resolve, { once: true });
-      video.addEventListener("error", () => reject(new Error("video failed")), { once: true });
-    });
-    return;
-  }
-  video.dataset.loading = "1";
-  const response = await fetch(video.dataset.src, { referrerPolicy: "no-referrer" });
-  if (!response.ok) throw new Error(`video HTTP ${response.status}`);
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
-  blobUrls.push(objectUrl);
-  await new Promise((resolve, reject) => {
-    video.addEventListener("loadeddata", resolve, { once: true });
-    video.addEventListener("error", () => reject(new Error("video failed")), { once: true });
-    video.src = objectUrl;
-  });
-  video.dataset.ready = "1";
+function armVideo(video) {
+  video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
+  video.loop = true;
+  video.autoplay = true;
+  video.setAttribute("muted", "");
+  video.setAttribute("playsinline", "");
+  video.setAttribute("loop", "");
+  video.setAttribute("autoplay", "");
 }
 
 function renderPlayableMedia(bookmark, media) {
@@ -199,27 +187,33 @@ function renderPlayableMedia(bookmark, media) {
   itemEl.className = "media-item playable";
   const video = document.createElement("video");
   video.poster = media.preview_image_url || "";
-  video.muted = true;
-  video.defaultMuted = true;
-  video.playsInline = true;
-  video.autoplay = true;
-  video.loop = true;
+  armVideo(video);
   video.controls = media.type !== "animated_gif";
-  video.setAttribute("muted", "");
-  video.setAttribute("playsinline", "");
-  video.setAttribute("autoplay", "");
-  video.setAttribute("loop", "");
-  video.setAttribute("referrerpolicy", "no-referrer");
   video.preload = "none";
   video.dataset.src = media.url;
   video.dataset.kind = media.type;
   video.setAttribute("aria-label", media.alt_text || (media.type === "animated_gif" ? "Animated GIF" : "Video"));
 
   const fallback = () => {
-    itemEl.replaceWith(renderPosterFallback(bookmark, media));
+    if (itemEl.isConnected) itemEl.replaceWith(renderPosterFallback(bookmark, media));
   };
   video.addEventListener("error", () => {
-    if (video.dataset.ready === "1") fallback();
+    if (video.dataset.retrying === "1") return;
+    if ("serviceWorker" in navigator && !navigator.serviceWorker.controller && video.dataset.retried !== "1") {
+      video.dataset.retried = "1";
+      video.dataset.retrying = "1";
+      navigator.serviceWorker.ready
+        .then(() => {
+          video.dataset.retrying = "0";
+          if (!video.isConnected) return;
+          video.removeAttribute("src");
+          video.load();
+          playVisibleVideo(video);
+        })
+        .catch(fallback);
+      return;
+    }
+    fallback();
   });
 
   itemEl.append(video);
@@ -231,31 +225,15 @@ function renderPlayableMedia(bookmark, media) {
   return itemEl;
 }
 
-function videoIsVisible(video) {
-  const rect = video.getBoundingClientRect();
-  return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
-}
-
-async function playVisibleVideo(video) {
-  const itemEl = video.closest(".media-item");
-  try {
-    await attachVideoSource(video);
-    if (!video.isConnected || !videoIsVisible(video)) return;
-    await video.play().catch(() => {});
-  } catch {
-    if (!itemEl?.isConnected) return;
-    const card = video.closest(".card");
-    itemEl.replaceWith(
-      renderPosterFallback(
-        { url: card?.querySelector(".open-x")?.href || video.dataset.src },
-        {
-          type: video.dataset.kind,
-          url: video.dataset.src,
-          preview_image_url: video.getAttribute("poster"),
-        },
-      ),
-    );
-  }
+function playVisibleVideo(video) {
+  armVideo(video);
+  video.preload = "auto";
+  if (video.getAttribute("src") !== video.dataset.src) video.src = video.dataset.src;
+  const tryPlay = () => {
+    video.play().catch(() => {});
+  };
+  tryPlay();
+  video.addEventListener("canplay", tryPlay, { once: true });
 }
 
 function observePlayableMedia() {
@@ -268,7 +246,7 @@ function observePlayableMedia() {
         else video.pause();
       }
     },
-    { root: null, rootMargin: "48px 0px", threshold: 0.2 },
+    { root: null, rootMargin: "150px 0px", threshold: 0.01 },
   );
   for (const video of els.results.querySelectorAll("video")) mediaObserver.observe(video);
 }
@@ -560,8 +538,6 @@ function renderCard(item) {
 function renderResults() {
   state.ranked = rankDocuments();
   const visible = state.ranked.slice(0, state.visibleCount);
-  for (const url of blobUrls) URL.revokeObjectURL(url);
-  blobUrls.length = 0;
   els.results.innerHTML = "";
   const frag = document.createDocumentFragment();
   for (const item of visible) frag.append(renderCard(item));
@@ -711,9 +687,7 @@ async function startModels() {
 
 function registerWorker() {
   if (!("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register(`${BASE}sw.js`, { scope: BASE }).catch(() => {});
-  });
+  navigator.serviceWorker.register(`${BASE}sw.js`, { scope: BASE }).catch(() => {});
 }
 
 async function main() {

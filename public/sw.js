@@ -1,4 +1,4 @@
-const CACHE = "bookmark-search-v4";
+const CACHE = "bookmark-search-v5";
 const BASE = new URL("./", self.location).pathname;
 
 const PRECACHE = [
@@ -28,24 +28,74 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function isHtmlRequest(request, url) {
+  return request.mode === "navigate" || url.pathname.endsWith("/index.html") || url.pathname === BASE || url.pathname === BASE.slice(0, -1);
+}
+
+function isHashedOrData(url) {
+  return url.pathname.includes("/assets/") || url.pathname.includes("/data/");
+}
+
+async function networkFirst(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) cache.put(request, response.clone());
+    return response;
+  } catch (error) {
+    const cached = (await cache.match(request)) || (await cache.match(`${BASE}index.html`)) || (await cache.match(BASE));
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response && response.ok) cache.put(request, response.clone());
+  return response;
+}
+
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  const fetched = fetch(request)
+    .then((response) => {
+      if (response && response.ok) cache.put(request, response.clone());
+      return response;
+    })
+    .catch(() => cached);
+  return cached || fetched;
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+
+  if (url.hostname === "video.twimg.com") {
+    event.respondWith(
+      fetch(request.url, {
+        headers: request.headers,
+        referrerPolicy: "no-referrer",
+        mode: "cors",
+        credentials: "omit",
+      }),
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const fetched = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || fetched;
-    }),
-  );
+  if (isHtmlRequest(request, url)) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+  if (isHashedOrData(url)) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+  event.respondWith(staleWhileRevalidate(request));
 });
