@@ -1,0 +1,3739 @@
+[
+  {
+    "id": "2137029997928018030",
+    "url": "https://x.com/AshizawaKamome/status/2137029997928018030",
+    "created_at": "2026-12-27T03:37:10.000Z",
+    "text": "3Dのキャラモデルにマンガみたいな表情をしてもらう方法を解説する記事を公開しました！\n\nClaude Opus 5.6で3Dキャラに豊かな表情を追加する方法【Blender】｜葦沢かもめ  \nhttps://t.co/YfBAgAhZPf",
+    "author": {
+      "id": "234779524",
+      "name": "葦沢かもめ",
+      "username": "AshizawaKamome",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1528788331869667328/pDVakCzU_normal.png"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://note.com/ashizawakamome/n/n9ac76400e3b3?sub_rt=share_pw",
+        "title": "Claude Opus 5.6で3Dキャラに豊かな表情を追加する方法【Blender】｜葦沢かもめ",
+        "description": "はじめに 　どうも、葦沢です。 　先日、Claude Opus 5.6でリゼットというキャラの3Dモデルを作りました。今回はそのリゼットに表情を増やしてみたので、やり方を紹介します。 　リゼットは、Opus 5.6が書いたスクリプトだけで、イラストをもとにBlenderで作ったキャラです。これまでに動かせた表情は、まばたきと笑い目、「あいうえお」の口でした。 　本記事では、もっと大げさで漫画的な表情を追加するために、私がOpus 5.6に何を指示したかを紹介します。YouTubeでも解説動画を公開しているので、こちらもぜひご覧ください！ どんな表情ができたか 　追加し"
+      }
+    ],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 253,
+      "impression_count": 12427,
+      "like_count": 182,
+      "quote_count": 1,
+      "reply_count": 2,
+      "repost_count": 10
+    }
+  },
+  {
+    "id": "2137065298943766818",
+    "url": "https://x.com/Che0dan/status/2137065298943766818",
+    "created_at": "2026-12-27T05:57:26.000Z",
+    "text": "Opus 5.6으로 3D 뽑을 때 렌더 이미지만 보여주면 자 없이 눈대중으로만 조각하는 거랑 똑같음\n\n어제 일본 3D 고수들 사이에서 \"효과 너무 좋아서 진짜 숨기고 싶었던 기법\"이라며 난리 난 방식인데  아래 이미지처럼OpenCV만 열어줘도 Opus 5.6이 스스로 히트맵이랑 실루엣 마스크까지 뽑아내며 3D 모델을 알아서 고침\n\n어제 올린 3D 수정 프롬프트랑 같이 쓰면 효과가 미쳤는데 아래 이미지 속 4가지 진단 방식이랑 바로 따라 해볼 수 있는 프롬프트 예시, 주의할 함정까지 정리함\n\n아래 이미지에서 확인되는 OpenCV 4단계 자율 검수 방식\n\n보통 AI한테 렌더 사진만 던져주고 \"어색한 데 고쳐 줘\" 하면 대충 훑어보고 \"수정 완료했습니다\"라며 비슷한 결과물만 내놓잖슴  근데 OpenCV를 쥐여주면 눈대중 대신 픽셀이랑 윤곽을 직접 시각화해서 뜯어봄\n\n1) 흑백 실루엣 마스크 (hidden)\n배경을 날리고 캐릭터 윤곽만 흑백 실루엣으로 뽑아내서, 머리카락 외곽선이나 전체 비율이 어긋난 곳을 한눈에 확인함\n\n2) 틈새랑 깊이 컬러 히트맵 (gap, bangs, nape)\n앞머리, 목덜미, 파츠 사이 틈새처럼 육안으로 놓치기 쉬운 경계 부위를 컬러 히트맵으로 띄워 문제 지점을 바로 잡아냄\n\n3) 결함 부위 자동 크롭 확대 (jaw_compare, jaw_dent)\n턱선이 패이거나 얼굴 곡선이 어색한 부분만 따로 확대해 놓고, 수정 전후 그레이스케일 깊이감까지 나란히 대조함\n\n4) 다각도 턴어라운드 그리드 비교 (head_compare, compare2)\n정면, 반측면, 측면, 후면을 한 장의 비교 시트로 묶어서 버전별로 어느 각도가 무너졌는지 스스로 검증함\n\n당장 따라 해보는 OpenCV 세팅이랑 프롬프트 예시\n\n로컬 Python 환경에 opencv-python(pip install opencv-python)만 깔려 있으면 Claude Code, Codex, Antigravity 어디든 바로 쓸 수 있음  작업 지시할 때 아래처럼 검수 루프를 붙여주면 알아서 OpenCV 스크립트를 짜서 돌림\n\n\"\"\"\n렌더 결과를 눈대중으로만 판단하지 말고 Python OpenCV로 직접 분석해 줘.\n1) 레퍼런스와 현재 렌더의 흑백 실루엣 마스크를 추출해 윤곽 오차를 비교할 것\n2) 경계면 틈새나 겹침이 의심되는 부위는 크롭 확대 및 차이 히트맵 이미지로 저장해 확인할 것\n3) 수정 전후 다각도(정면, 반측면, 측면) 비교 시트를 1장으로 묶어 개선이 확인될 때만 다음 단계로 넘어갈 것\n\"\"\"\n\n근데 쓸 때 딱 2가지는 조심해야 헛고생 안 함\n\n1) 특정 각도랑 밝기 과적합 주의\n한 각도만 OpenCV로 맞추다 보면 정면만 멀쩡하고 측면이나 다른 조명에서 깨지는 경우가 생김  원문 댓글에서도 짚었듯 개선 루프에 안 쓰는 최종 확인용 각도랑 밝기 컷 2~3장은 따로 남겨두고 검증하는 게 안전함\n\n2) 한도 관리 필수\n진단 이미지를 여러 턴에 걸쳐 한 장씩 따로 열어보면 토큰이 금방 녹음  반드시 한 장짜리 비교 시트로 묶어 1~2회만 확인하게 제한을 걸어두는 게 핵심임\n\n어제 공유한 3D 구조 수정 프롬프트에 이런 OpenCV 시각 검수까지 묶어두면 AI가 3D 깎을 때 헛손질하는 비율이 체감될 정도로 확 줄어듦",
+    "author": {
+      "id": "1513902122470821889",
+      "name": "Che0dan",
+      "username": "Che0dan",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2104952855136452609/R3Po2-58_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2136648780338618635",
+      "text": "OpenCV 渡しとくと Opus 5.6 が自律的に使って改善してってくれるな。 https://t.co/2hasWvn0Vt",
+      "author_name": null,
+      "author_username": "gznnk_",
+      "created_at": "2026-12-26T02:22:20.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1857,
+      "impression_count": 52966,
+      "like_count": 912,
+      "quote_count": 4,
+      "reply_count": 8,
+      "repost_count": 70
+    }
+  },
+  {
+    "id": "2136403949225672767",
+    "url": "https://x.com/LerSentAI/status/2136403949225672767",
+    "created_at": "2026-12-25T10:09:28.000Z",
+    "text": "我用Astra6.3做了一个宠物美容院，模拟了动态毛发，你可以对小猫小狗或者兔子进行随意的修剪和DIY，搭配染色剂和生发剂，无论莫西干还是圆滚滚都能做到！ https://t.co/EUkL1Gds8X",
+    "author": {
+      "id": "1883787285239595008",
+      "name": "LerSent",
+      "username": "LerSentAI",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1917025475567943680/rVGKhiZR_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2136403770707734528/vid/avc1/1080x1440/EhaXcqb6OY09hLfj.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2136403770707734528/img/bKmWjOvdp7OFemU1.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 284,
+      "impression_count": 38279,
+      "like_count": 336,
+      "quote_count": 10,
+      "reply_count": 29,
+      "repost_count": 40
+    }
+  },
+  {
+    "id": "2136038577805181413",
+    "url": "https://x.com/rm2kdev/status/2136038577805181413",
+    "created_at": "2026-12-24T09:57:37.000Z",
+    "text": "A little insight into how it works. This is a part of what's taken hours to get the models trained on.\n\n#gamdev #indiedev #gamemaker #rpgmaker #godot #godotengine #unity3d #screenshotsaturday https://t.co/Gp16uRsD3v",
+    "author": {
+      "id": "45105688",
+      "name": "rm2kdev",
+      "username": "rm2kdev",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/936560550644932610/vYD-73p7_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2136038386075115520/vid/avc1/1494x1750/SsDCoyNAHoQOTJAq.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2136038386075115520/img/CpqaNLsrTSAIVhpB.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamdev",
+      "indiedev",
+      "gamemaker",
+      "rpgmaker",
+      "godot",
+      "godotengine",
+      "unity3d",
+      "screenshotsaturday"
+    ],
+    "metrics": {
+      "bookmark_count": 702,
+      "impression_count": 33231,
+      "like_count": 956,
+      "quote_count": 3,
+      "reply_count": 10,
+      "repost_count": 49
+    }
+  },
+  {
+    "id": "2136381514581774591",
+    "url": "https://x.com/akokoi1/status/2136381514581774591",
+    "created_at": "2026-12-25T08:40:19.000Z",
+    "text": "有点上头了，继续优化，更换不同的服装，不得不说现阶段的Opus干这种活还是比较吃力，迭代十多轮了。\n\n1. 先让Claude做一版基础层身形，第一次结果会很糟糕；\n2. 把Claude做好的结果截图发给ChatGPT，让他优化并生成新的基础身形三视图；\n3. 再把GPT生成的图喂给Claude。\n\n之后基本上就只需要让ChatGPT生成新的服装发型图片，让Claude去实现。",
+    "author": {
+      "id": "1001864623",
+      "name": "WY",
+      "username": "akokoi1",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2092870115499114496/K6963BFY_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2135981000207548667",
+      "text": "卧槽这个方法真的有用，花了两个小时就让Opus5.6实现了这个二次元3D游戏角色。\n\n一共5步：\n1. 用Nano Banana生成二次元角色正面脸部参考图，移除所有遮挡物，包括头发；\n2. 将这张二次元脸部参考图转换为切线空间法线贴图的三视图；\n3. 根据这张脸部图，生成二次元角色全身三视图参考图；\n4. 让Claude用这几张参考图编写一个可在浏览器直接运行的单文件 Three.js 卡通渲染 3D 场景;\n5. 反复迭代优化。",
+      "author_name": "WY",
+      "author_username": "akokoi1",
+      "created_at": "2026-12-24T06:08:49.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2136380115374559232/vid/avc1/1756x1080/PHDssh_XLXAh6QFx.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2136380115374559232/img/pZSLFJSUxkCAuwpO.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 585,
+      "impression_count": 35514,
+      "like_count": 505,
+      "quote_count": 2,
+      "reply_count": 12,
+      "repost_count": 41
+    }
+  },
+  {
+    "id": "2136284771265495498",
+    "url": "https://x.com/syrmaumauma/status/2136284771265495498",
+    "created_at": "2026-12-25T02:15:54.000Z",
+    "text": "読むなりAIに読ませるなり…\n\n人の動きを、足の接地を守ったまま体格の違うキャラへ移す（Gleicher 1998）\nhttps://t.co/YdnTNiQ0bI\n\nキャラの動きを「条件つきの最適化」として解いた古典（Witkin & Kass 1988）\nhttps://t.co/vnoEdyTVDN\n\n参照軌道の元にした、人の歩行のモーションキャプチャ（バンダイナムコ研究所、CC BY-NC 4.0）\nhttps://t.co/j2yQTu4flo",
+    "author": {
+      "id": "1919035778904334337",
+      "name": "しるま",
+      "username": "syrmaumauma",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2101574059041636352/hJtdNT0X_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://graphics.cs.wisc.edu/Papers/1998/Gle98/",
+        "title": "UW Graphics Group",
+        "description": "Retargeting Motion to New Characters"
+      },
+      {
+        "url": "https://publications.ri.cmu.edu/spacetime-constraints",
+        "title": "Spacetime constraints - Robotics Institute Carnegie Mellon University",
+        "description": "Spacetime constraints are a new method for creating character animation. The animator specifies what the character has to do, for instance, \"jump from here to there, clearing a hurdle in between;\" how the motion should be performed, for instance \"don't waste energy,\" or \"come down hard enough to splatter whatever you land on;\" the character's physical structure---the geometry, mass, connectivity, etc. of the parts; and the physical resources' available to the character to accomplish the motion, for"
+      },
+      {
+        "url": "https://www.ri.cmu.edu/publications/spacetime-constraints",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+        "title": null,
+        "description": null
+      }
+    ],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 196,
+      "impression_count": 7690,
+      "like_count": 101,
+      "quote_count": 2,
+      "reply_count": 1,
+      "repost_count": 6
+    }
+  },
+  {
+    "id": "2135900236237164773",
+    "url": "https://x.com/fayjason69/status/2135900236237164773",
+    "created_at": "2026-12-24T00:47:54.000Z",
+    "text": "If not the clamor, 'tis the reek that gives away the Bog Gob.\n\n#ps1 #gamedev #indiedev #QueensDomain https://t.co/s6kgWh428r",
+    "author": {
+      "id": "1789799814038716416",
+      "name": "Jason Fay",
+      "username": "fayjason69",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2096987325956079616/WJV58dNe_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135898117908131840/vid/avc1/1280x720/LCDAD_fjdT7yHZGO.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135898117908131840/img/xsxOOyfHad6SsIT4.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "ps1",
+      "gamedev",
+      "indiedev",
+      "QueensDomain"
+    ],
+    "metrics": {
+      "bookmark_count": 153,
+      "impression_count": 11738,
+      "like_count": 530,
+      "quote_count": 0,
+      "reply_count": 13,
+      "repost_count": 28
+    }
+  },
+  {
+    "id": "2135718369324126299",
+    "url": "https://x.com/eliaskuvoice/status/2135718369324126299",
+    "created_at": "2026-12-23T12:45:13.000Z",
+    "text": "I move the red dot. The rest of the cat follows https://t.co/DN2noskgTX",
+    "author": {
+      "id": "97452950",
+      "name": "Elias Ku",
+      "username": "eliaskuvoice",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1385952522846752768/w6W-lsCy_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135718348914561024/vid/avc1/720x720/zHQEpoBkBrHzm-Wc.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135718348914561024/img/GY6nrQE5NEvU3JLV.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 37,
+      "impression_count": 2664,
+      "like_count": 81,
+      "quote_count": 0,
+      "reply_count": 3,
+      "repost_count": 5
+    }
+  },
+  {
+    "id": "2134851654788985096",
+    "url": "https://x.com/neilsonks/status/2134851654788985096",
+    "created_at": "2026-12-21T03:21:12.000Z",
+    "text": "https://t.co/h0EJQX2yJb",
+    "author": {
+      "id": "364618185",
+      "name": "neilson",
+      "username": "neilsonks",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1780091718647644160/ZYFOn3V6_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2134851593543786496/vid/avc1/1432x2098/zfOKtA_WZcjUCCHa.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2134851593543786496/img/L9ohxNQQQCDADC_J.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 644,
+      "impression_count": 28509,
+      "like_count": 1281,
+      "quote_count": 1,
+      "reply_count": 9,
+      "repost_count": 60
+    }
+  },
+  {
+    "id": "2135873096066216173",
+    "url": "https://x.com/PlayGLAD/status/2135873096066216173",
+    "created_at": "2026-12-23T23:00:03.000Z",
+    "text": "GLAD is now on Steam!\n\nEver wanted to be a tiny gladiator causing absolute chaos in an arena? Now you can.\n\nWield two weapons, take on other GLADs, and fight for your Queen’s entertainment. Just watch out: sometimes, the Queen gets tired of watching and joins the fight herself.\n\nWishlist it here:\nhttps://t.co/YeLVkvwwg7",
+    "author": {
+      "id": "1914606841612451840",
+      "name": "GLAD - Indie Arena Game ~Wishlist on Steam",
+      "username": "PlayGLAD",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1945544972511412226/7VgC0rWN_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://store.steampowered.com/app/3414660/GLAD",
+        "title": null,
+        "description": null
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135857458392276992/vid/avc1/1920x1080/Mk5_B1y1gpC7l4vc.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135857458392276992/img/rFxNX9KiYTgLx_PV.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1379,
+      "impression_count": 125493,
+      "like_count": 2420,
+      "quote_count": 24,
+      "reply_count": 32,
+      "repost_count": 184
+    }
+  },
+  {
+    "id": "2135749546575552875",
+    "url": "https://x.com/andreintg/status/2135749546575552875",
+    "created_at": "2026-12-23T14:49:06.000Z",
+    "text": "Almost mandatory little booklet for anyone who's getting into dark fantasy gamedev.\n\nVermis is a guide for a retro game that never existed. What does exist though is its amazingly dark, evocative and noatalgic illustrations. https://t.co/CtGYiQ9cRJ",
+    "author": {
+      "id": "2748436880",
+      "name": "Andrea Intg.",
+      "username": "andreintg",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1456609902030434307/1mcHtCXR_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HaO02rGXUAADk2n.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HaO03lrWUAA9MZ1.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HaO04aeXoAAz3en.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 9,
+      "impression_count": 567,
+      "like_count": 16,
+      "quote_count": 0,
+      "reply_count": 2,
+      "repost_count": 2
+    }
+  },
+  {
+    "id": "2135879166008668165",
+    "url": "https://x.com/gwrldgames/status/2135879166008668165",
+    "created_at": "2026-12-23T23:24:10.000Z",
+    "text": "\"Battlefield Rats\" Is a Medieval Co-Op Looter Game Where You Sneak Onto Quiet Battlefields to Loot Fallen Soldiers https://t.co/RhDyGnoT29",
+    "author": {
+      "id": "1892642161516281859",
+      "name": "Games Showcase",
+      "username": "gwrldgames",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2094808056169140224/U5nwGTVf_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135878980209410048/vid/avc1/1920x1080/U_cig6ccuVTJ-fs-.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135878980209410048/img/vwkzaJ-GwtXZ0Vws.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 624,
+      "impression_count": 252479,
+      "like_count": 1686,
+      "quote_count": 28,
+      "reply_count": 39,
+      "repost_count": 139
+    }
+  },
+  {
+    "id": "2135680680004845683",
+    "url": "https://x.com/kepikepi_X/status/2135680680004845683",
+    "created_at": "2026-12-23T10:15:27.000Z",
+    "text": "もちになって杵からにげるゲーム\n\nhttps://t.co/UvtnEMW62r\n\n#個人開発 #ブラウザゲーム #KEPIGAME https://t.co/aAxijTcvLl",
+    "author": {
+      "id": "1495316451426664448",
+      "name": "けぴ［欠品ちゃんネル］",
+      "username": "kepikepi_X",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1715768993079087104/ygvVnQku_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://kepigame.com/games/mochi.html",
+        "title": "にげもち（杵をよける餅つきの3Dゲーム）｜KEPIGAME",
+        "description": "臼の中の丸い餅になって、杵を108回よける。最後に残った丸さは何％？ 全国ランキング対応。"
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135679315690086400/vid/avc1/1080x1920/Mib-LRW6DmeQ1jbJ.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135679315690086400/img/xSuRI5R_0-9zGHZB.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "個人開発",
+      "ブラウザゲーム",
+      "KEPIGAME"
+    ],
+    "metrics": {
+      "bookmark_count": 4743,
+      "impression_count": 2071172,
+      "like_count": 7421,
+      "quote_count": 277,
+      "reply_count": 32,
+      "repost_count": 1048
+    }
+  },
+  {
+    "id": "2135526805708955670",
+    "url": "https://x.com/mineutils/status/2135526805708955670",
+    "created_at": "2026-12-23T00:04:01.000Z",
+    "text": "Minecraft Survivors, would you play this game? https://t.co/l50IDFdpRr",
+    "author": {
+      "id": "2085953664120729600",
+      "name": "MineUtils",
+      "username": "mineutils",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2085958386554703873/ZMkBi-A2_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135526011185893376/vid/avc1/1280x720/QANDc_kgJPwPvlWe.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135526011185893376/img/JeNRLtCg6DSqB-o2.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 3003,
+      "impression_count": 705366,
+      "like_count": 8876,
+      "quote_count": 52,
+      "reply_count": 133,
+      "repost_count": 422
+    }
+  },
+  {
+    "id": "2135654389327294688",
+    "url": "https://x.com/YanKMW/status/2135654389327294688",
+    "created_at": "2026-12-23T08:30:59.000Z",
+    "text": "Booth: https://t.co/7wtrHq2unW\nGitHub: https://t.co/WYNacpzYCr\nVCC/ALCOM: https://t.co/yiar3aU7YZ",
+    "author": {
+      "id": "288288177",
+      "name": "(っ◔◡◔)っ 𝙔𝙖𝙣-𝙆",
+      "username": "YanKMW",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1211563164094980097/OjZYAsYW_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://yan-k.booth.pm/items/8191277",
+        "title": "【無料】Yan-K Avatar Toolbox【Unityエディタ拡張】 - neko lab - 液体ねこ研究所 - BOOTH",
+        "description": "🔗 リンク VPM/VCC/ALCOM: https://xtlcdn.github.io/vpm/ Github: https://github.com/Yan-K/AvatarToolbox Pose Editor - アバターにポーズを付けてクリップとして保存 Material Converter - マテリアルを別のシェーダー用に変換 Physics Converter - PhysBone や Dynamic Bone などの揺れもの設定とコンストレイントを別のシステムに変換 Blendshape Editor - ブレンドシェイプの編集、読み込み、書き出し Material"
+      },
+      {
+        "url": "https://github.com/Yan-K/AvatarToolbox",
+        "title": "GitHub - Yan-K/AvatarToolbox: Toolkit for Unity Avatar Editing",
+        "description": "Toolkit for Unity Avatar Editing. Contribute to Yan-K/AvatarToolbox development by creating an account on GitHub."
+      },
+      {
+        "url": "https://xtlcdn.github.io/vpm/",
+        "title": "VCC Listing",
+        "description": "To add this listing to your VCC (VRChat Creator Companion), do the following Open your VCC and go to Settings Click the \"Packages\" tab Click \"Add Repository\" In the field that appears - paste the url displayed below Click \"Add\" Check the repository info and click \"I Understand\" Go to any of your projects to see the packages from the newly added listing. Download .ZIP Download Installer (.unitypackage)"
+      }
+    ],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 256,
+      "impression_count": 28015,
+      "like_count": 200,
+      "quote_count": 1,
+      "reply_count": 0,
+      "repost_count": 16
+    }
+  },
+  {
+    "id": "2135691307255291946",
+    "url": "https://x.com/driko_dev/status/2135691307255291946",
+    "created_at": "2026-12-23T10:57:41.000Z",
+    "text": "People keep asking me to add the cutting mechanic from Block Puzzle Torture to my cozy cat puzzle game… 😭\n\nSo I made this little skit.\n\nWishlist Catomino on Steam: https://t.co/rj1zBohSHx\n\n#Catomino #indiegames #BlockPuzzleTorture #BlockPuzzle https://t.co/eZnRmAhFLw",
+    "author": {
+      "id": "1352268835739545601",
+      "name": "driko | Wishlist Catomino 🐱",
+      "username": "driko_dev",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1653792083860234245/WRUpWSz7_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://store.steampowered.com/app/4303380/Catomino/",
+        "title": "Catomino on Steam",
+        "description": "Can you find the perfect spot for every cat? Catomino is a cozy 3D puzzle game about arranging squishy felines with very big personalities. Clear obstacles, expand the board, and satisfy quirky requests to make everyone purr."
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135691006213226496/vid/avc1/1080x1080/bqFNZpgM99zPNhhO.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135691006213226496/img/Tx7sau6TTLK-TzSA.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "Catomino",
+      "indiegames",
+      "BlockPuzzleTorture",
+      "BlockPuzzle"
+    ],
+    "metrics": {
+      "bookmark_count": 24343,
+      "impression_count": 8044962,
+      "like_count": 120956,
+      "quote_count": 1161,
+      "reply_count": 959,
+      "repost_count": 12545
+    }
+  },
+  {
+    "id": "2096850135250608379",
+    "url": "https://x.com/AlekseyMove/status/2096850135250608379",
+    "created_at": "2026-09-07T06:36:44.000Z",
+    "text": "When game has huge potential, but result is a complete disappointment https://t.co/Hevr9vov1l",
+    "author": {
+      "id": "1350834954360549377",
+      "name": "Gnome Wizard",
+      "username": "AlekseyMove",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2094518997756661760/PiayESsS_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2096693795576307835",
+      "text": "Upgrade and unleash Wolverine's special techniques to slash and claw with deadly precision. \n\nSharpen your combat skills when Marvel's #WolverinePS5 releases September 15: https://t.co/BeFBy4EQfr https://t.co/WZm7lzby7E",
+      "author_name": null,
+      "author_username": "PlayStation",
+      "created_at": "2026-09-06T20:15:30.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 3,
+      "impression_count": 4268,
+      "like_count": 20,
+      "quote_count": 0,
+      "reply_count": 4,
+      "repost_count": 0
+    }
+  },
+  {
+    "id": "2134698401338098055",
+    "url": "https://x.com/Stefan_3D_AI/status/2134698401338098055",
+    "created_at": "2026-12-20T17:12:14.000Z",
+    "text": "NVIDIA Kimodo Text-to-Animation Now Fits in Under 1 GB of VRAM\n\nA 67 MB adapter replaces the 8B Llama text encoder.\n\nHighlights:\n• Qwen3-Embedding-0.6B reads the prompt\n• Kimodo motion model stays untouched\n• About 17 GB down to 2.43 GB\n• 0.85 GB with both parts at 4-bit\n• Prompt accuracy almost unchanged\n• Retargets onto your own rigged GLB\n• Generate once, bake onto any character\n• Apache 2.0 adapter\n\nGitHub: https://t.co/dvCpaskb20",
+    "author": {
+      "id": "1381936011488411648",
+      "name": "Stefan 3D AI",
+      "username": "Stefan_3D_AI",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2128516909494857728/S7iKAsyN_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://github.com/ubaada/kimodo-qwen-adapter",
+        "title": null,
+        "description": null
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2134698310154039298/vid/avc1/1920x1080/0SIOcoJO-0Xjd7Ch.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2134698310154039298/img/_pntKMK1CWZYnzqu.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 2571,
+      "impression_count": 80060,
+      "like_count": 2008,
+      "quote_count": 16,
+      "reply_count": 40,
+      "repost_count": 151
+    }
+  },
+  {
+    "id": "2135153900714160129",
+    "url": "https://x.com/AmirMushich/status/2135153900714160129",
+    "created_at": "2026-12-21T23:22:13.000Z",
+    "text": "Damn, motion design is officially solved now..\nOpus 5.6 made this with my guidance\n\nI built an algorithm to let the physical objects' motion guide my digital animations - using Disney's 12 motion principles, my After Effects experience & more\n\n2027 is gonna be nuts.. https://t.co/2amcxL65a8",
+    "author": {
+      "id": "249795230",
+      "name": "AmirMušić",
+      "username": "AmirMushich",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1872350781686321152/P-st4llY_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2135151665858723840/vid/avc1/1920x1080/rXl0jwVgo9gx6R94.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2135151665858723840/img/Zmrk8x1FKrvx4aX6.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 6088,
+      "impression_count": 363353,
+      "like_count": 6441,
+      "quote_count": 117,
+      "reply_count": 131,
+      "repost_count": 632
+    }
+  },
+  {
+    "id": "2134927948537069977",
+    "url": "https://x.com/MarkMograph/status/2134927948537069977",
+    "created_at": "2026-12-21T08:24:22.000Z",
+    "text": "High tier symbols I animated for a slot using skins in Spine 2D https://t.co/gNorQyjDDs",
+    "author": {
+      "id": "730876293361881088",
+      "name": "Mark Mograph",
+      "username": "MarkMograph",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1992826133428183040/k4llEbp2_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2134927176201904128/vid/avc1/1920x1128/VP1xUDpFqQ9DYp3t.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2134927176201904128/img/RC38Tkp0jIkA9L2z.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 623,
+      "impression_count": 40585,
+      "like_count": 1031,
+      "quote_count": 2,
+      "reply_count": 9,
+      "repost_count": 48
+    }
+  },
+  {
+    "id": "2130448742243283241",
+    "url": "https://x.com/SavedPixel/status/2130448742243283241",
+    "created_at": "2026-12-08T23:45:36.000Z",
+    "text": "Mobile game studio?\nVibe coding a game?\n\nMost people don't know this trick: https://t.co/uC9BtmaXHo\n\n#b3d #gamedev #3DArt #unity3d #MCP https://t.co/R3a6XBDogg",
+    "author": {
+      "id": "1580188281576226818",
+      "name": "Bahri Rayen",
+      "username": "SavedPixel",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1580188335024357378/K_HSt4Lq_normal.png"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://savedpixel.com/ai/",
+        "title": "Palette Grid MCP: AI assistants for Blender colouring | Saved Pixel",
+        "description": "Palette Grid 2.0 lets Claude, Codex, Cursor and other AI apps use its tools in your own Blender: see your models, pick faces and colour them from your palette. Optional, local, off by default."
+      }
+    ],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HZDfsyjXEAAbHML.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "b3d",
+      "gamedev",
+      "3DArt",
+      "unity3d",
+      "MCP"
+    ],
+    "metrics": {
+      "bookmark_count": 3,
+      "impression_count": 361,
+      "like_count": 5,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 0
+    }
+  },
+  {
+    "id": "2134055025479504213",
+    "url": "https://x.com/IndieDevGiulio/status/2134055025479504213",
+    "created_at": "2026-12-18T22:35:41.000Z",
+    "text": "Every kid in the world secretly trained for this game. \nthis dev turned  the escalator handrail game into a real video game:\n\n• High-speed rhythm parkour\n• Childhood nostalgia\n• Zero risk of sticky handrail germs\n\nCan't blame my kid enough to not do that irl.\n\n#IndieGame #GameDev",
+    "author": {
+      "id": "219802769",
+      "name": "Giulio Piana",
+      "username": "IndieDevGiulio",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2125151120557314048/wVY_uZHT_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2134054981498015744/vid/avc1/1280x720/AGSSOI8iSAFkg5rj.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2134054981498015744/img/Yq88MSpj3swJAb3p.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "IndieGame",
+      "GameDev"
+    ],
+    "metrics": {
+      "bookmark_count": 412,
+      "impression_count": 384707,
+      "like_count": 1359,
+      "quote_count": 25,
+      "reply_count": 54,
+      "repost_count": 137
+    }
+  },
+  {
+    "id": "2134128600924508380",
+    "url": "https://x.com/codetaur/status/2134128600924508380",
+    "created_at": "2026-12-19T03:28:03.000Z",
+    "text": "tether shot https://t.co/GTRmh9Pheu",
+    "author": {
+      "id": "1763079069753802752",
+      "name": "Codetaur",
+      "username": "codetaur",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2043907228487561216/i2pvMxL2_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2134127759261839360/vid/avc1/1080x1080/KHqK3MwiihdjP6Q0.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2134127759261839360/img/yR5197b66VV0CVhz.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 115,
+      "impression_count": 27229,
+      "like_count": 282,
+      "quote_count": 1,
+      "reply_count": 19,
+      "repost_count": 17
+    }
+  },
+  {
+    "id": "2134462440645808482",
+    "url": "https://x.com/OrionReedOne/status/2134462440645808482",
+    "created_at": "2026-12-20T01:34:36.000Z",
+    "text": "I discovered a new algorithm for real-time 2D global illumination.  \n\nA close descendant of Holographic Radiance Cascades, so it runs in constant time regardless of the number of lights, occluders or volumetrics.  \n\nState of the art AFAIK. And simpler, at 25 lines of code\n\n(1/N) https://t.co/ftzchKlKMz",
+    "author": {
+      "id": "2858238545",
+      "name": "Orion Reed",
+      "username": "OrionReedOne",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/946496451009445888/ccgl5POe_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2134461870702542848/vid/avc1/720x720/OuiRnXtSRiaKt4Ut.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2134461870702542848/img/3hbd4ixd3Zqh6ryX.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 4692,
+      "impression_count": 285196,
+      "like_count": 5119,
+      "quote_count": 31,
+      "reply_count": 70,
+      "repost_count": 380
+    }
+  },
+  {
+    "id": "2133935144985592290",
+    "url": "https://x.com/emma_gamedev/status/2133935144985592290",
+    "created_at": "2026-12-18T14:39:19.000Z",
+    "text": "since some ppl were curious how i do the textures in my last post i made a breakdown a while ago https://t.co/SQF7Y39DcL",
+    "author": {
+      "id": "1558398100863176704",
+      "name": "Emma",
+      "username": "emma_gamedev",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1748607441405644801/TomkXWgw_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "1978575230206427180",
+      "text": "here it is, a super rough breakdown of how i texture these assets! https://t.co/46RF3L5crx https://t.co/phGMbthmSq",
+      "author_name": "Emma",
+      "author_username": "emma_gamedev",
+      "created_at": "2025-10-15T21:34:29.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 732,
+      "impression_count": 16677,
+      "like_count": 1218,
+      "quote_count": 3,
+      "reply_count": 2,
+      "repost_count": 65
+    }
+  },
+  {
+    "id": "2132617262310010981",
+    "url": "https://x.com/gcduncombe/status/2132617262310010981",
+    "created_at": "2026-12-14T23:22:32.000Z",
+    "text": "Yes yes Astra 6.3 is crazy but I am still having lots of fun with Nano Banana 3 - made this playable photo of a drum machine using a combination of segmentation mask, surface normals, depth map, and a shininess map (all made with NB3) 🪩 https://t.co/ZAfrMMEsYl",
+    "author": {
+      "id": "2750420251",
+      "name": "Gabi C. Duncombe",
+      "username": "gcduncombe",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2085405208453296128/hkOg5EZl_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2132616662977507328/vid/avc1/1920x1080/0725JJTx5VK4_kTm.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2132616662977507328/img/17nCO_0XsHOlugPC.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 15,
+      "impression_count": 837,
+      "like_count": 16,
+      "quote_count": 1,
+      "reply_count": 2,
+      "repost_count": 4
+    }
+  },
+  {
+    "id": "2132922716844085737",
+    "url": "https://x.com/gcduncombe/status/2132922716844085737",
+    "created_at": "2026-12-15T19:36:18.000Z",
+    "text": "Infinite canvases are great until you need to move content across a massive board and lose your place!\n\nI've been prototyping a spatial shortcut interaction where you can pull a drop chute from any section in your canvas, drop it where you're actively working, and toss content straight across the board.\n\nLike a wormhole / portal for your canvas!",
+    "author": {
+      "id": "2750420251",
+      "name": "Gabi C. Duncombe",
+      "username": "gcduncombe",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2085405208453296128/hkOg5EZl_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2132922280774885377/vid/avc1/1920x1080/x8m8rp2oKVaCo8Ve.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2132922280774885377/img/vWRRKfj6-t4O_Aq9.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 245,
+      "impression_count": 9816,
+      "like_count": 222,
+      "quote_count": 4,
+      "reply_count": 7,
+      "repost_count": 13
+    }
+  },
+  {
+    "id": "2133226578293444934",
+    "url": "https://x.com/VIMO_97/status/2133226578293444934",
+    "created_at": "2026-12-16T15:43:44.000Z",
+    "text": "Creating multiple color variants without redoing your UVs is extremely simple with this setup\nBecause colors live in neat rows on a tiny gradient map, swapping palettes is instant\n\n#blender #Misfitz #mobilegames https://t.co/qJe6uUEx5I",
+    "author": {
+      "id": "3308063465",
+      "name": "Vicente Moscardó Ribes",
+      "username": "VIMO_97",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1798047953489399808/4tUitZTI_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2133226543098851329/vid/avc1/720x720/qqIlwhqGZ4uFD3ID.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2133226543098851329/img/Pj1ERQf3_mWJgFvJ.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "blender",
+      "Misfitz",
+      "mobilegames"
+    ],
+    "metrics": {
+      "bookmark_count": 368,
+      "impression_count": 22787,
+      "like_count": 849,
+      "quote_count": 6,
+      "reply_count": 7,
+      "repost_count": 60
+    }
+  },
+  {
+    "id": "2132981842957746463",
+    "url": "https://x.com/devonrifkin/status/2132981842957746463",
+    "created_at": "2026-12-15T23:31:14.000Z",
+    "text": "link's spin attack in oot does a LOT with just four small grayscale textures. I especially like how intense the gold charging animation looks https://t.co/ktLvW8TPEP",
+    "author": {
+      "id": "20111921",
+      "name": "Devon Rifkin",
+      "username": "devonrifkin",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1639005747026731015/3lYZUzda_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2132981825270415361/vid/avc1/912x1290/esEl3XW3sdw7oYrN.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2132981825270415361/img/x611UW5VN_EgQw4z.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 2227,
+      "impression_count": 217452,
+      "like_count": 6315,
+      "quote_count": 22,
+      "reply_count": 35,
+      "repost_count": 714
+    }
+  },
+  {
+    "id": "2133221807536714086",
+    "url": "https://x.com/Darknesyss/status/2133221807536714086",
+    "created_at": "2026-12-16T15:24:46.000Z",
+    "text": "Holy f*ck, this is absolutely insane... Anthropic engineer:\n\n\"You're not supposed to prompt Opus 5.5\n\nYou're supposed to build a system that prompts itself. At Anthropic, 90% of our engineers have already built such systems\"\n\nIn 30 minutes, she shows exactly how Anthropic builds agents that remember, correct their own errors and improve with every run.\n\nThis is worth more than any $1000-$2000 agent course I've come across.\n\nWatch it, then read the article below ↓",
+    "author": {
+      "id": "2115650736302272512",
+      "name": "Darknesys",
+      "username": "Darknesyss",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2130264333158408192/diJoU3dK_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2131402716123406647",
+      "text": "https://t.co/t9652vXusN",
+      "author_name": null,
+      "author_username": null,
+      "created_at": "2026-12-11T14:56:21.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2133215045832073216/vid/avc1/1284x720/VzZli6rEspi4_8Yf.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2133215045832073216/img/P1zq1aEKk8ZohIP6.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 794,
+      "impression_count": 75811,
+      "like_count": 300,
+      "quote_count": 2,
+      "reply_count": 5,
+      "repost_count": 24
+    }
+  },
+  {
+    "id": "2133298175050150247",
+    "url": "https://x.com/vexkern/status/2133298175050150247",
+    "created_at": "2026-12-16T20:28:14.000Z",
+    "text": "MIT repo, browser studio & live hands demo (built by @azakhary):\n\nhttps://t.co/v03f3XNfJb\nhttps://t.co/bolT90sEnK\nhttps://t.co/1xFLgDWY6C",
+    "author": {
+      "id": "2129519859964821504",
+      "name": "VEXKERN",
+      "username": "vexkern",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2129526709221285888/DmeiYhEE_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://github.com/azakhary/humanoit",
+        "title": "GitHub - azakhary/humanoit: Open-source 3D character editor for body and face sculpting, strand-based hair grooming, garment design and animation.",
+        "description": "Open-source 3D character editor for body and face sculpting, strand-based hair grooming, garment design and animation. - azakhary/humanoit"
+      },
+      {
+        "url": "https://humanoit.dev/",
+        "title": "Humanoit Editor",
+        "description": null
+      },
+      {
+        "url": "https://velvet-centrifuge-production.up.railway.app/hands",
+        "title": "Hands · Velvet Centrifuge",
+        "description": null
+      }
+    ],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 197,
+      "impression_count": 9974,
+      "like_count": 100,
+      "quote_count": 3,
+      "reply_count": 5,
+      "repost_count": 11
+    }
+  },
+  {
+    "id": "2132962387133349950",
+    "url": "https://x.com/metapreston/status/2132962387133349950",
+    "created_at": "2026-12-15T22:13:56.000Z",
+    "text": "TRY IT: https://t.co/HO3wWjjViE",
+    "author": {
+      "id": "122533395",
+      "name": "Preston",
+      "username": "metapreston",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1928687079137103872/u6L_1_94_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://www.gamefeelings.net",
+        "title": "GAMEFEELINGS - Game Reference & MCP",
+        "description": "Game UI & gameplay references your AI can use."
+      }
+    ],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 129,
+      "impression_count": 5518,
+      "like_count": 57,
+      "quote_count": 0,
+      "reply_count": 8,
+      "repost_count": 3
+    }
+  },
+  {
+    "id": "2132471011140567357",
+    "url": "https://x.com/asynkimo/status/2132471011140567357",
+    "created_at": "2026-12-14T13:41:23.000Z",
+    "text": "You don't have to draw shadows for any of your character's animations https://t.co/tXMHPIb7p7",
+    "author": {
+      "id": "1488141972707676165",
+      "name": "Kimo",
+      "username": "asynkimo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2019105493784915968/cEGxJ8IQ_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2132470808232501249/vid/avc1/1080x1080/xCYtGSVhUOK_jXSC.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2132470808232501249/img/CwtPIiRLtICLB10p.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 432,
+      "impression_count": 31564,
+      "like_count": 791,
+      "quote_count": 2,
+      "reply_count": 7,
+      "repost_count": 45
+    }
+  },
+  {
+    "id": "2132438500171763815",
+    "url": "https://x.com/nessmelchior/status/2132438500171763815",
+    "created_at": "2026-12-14T11:32:11.000Z",
+    "text": "Moshi moshi?\n\n#gamedev #indiedev https://t.co/EPUIYEAbMS",
+    "author": {
+      "id": "2067772655411851264",
+      "name": "Ness 🌱",
+      "username": "nessmelchior",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2067773107427778560/_4JnbK5x_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2132437127002492928/vid/avc1/960x720/nQXHXWRV2u8ePxaV.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2132437127002492928/img/z-d5dLYlrDFupWxj.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamedev",
+      "indiedev"
+    ],
+    "metrics": {
+      "bookmark_count": 2747,
+      "impression_count": 119212,
+      "like_count": 7568,
+      "quote_count": 23,
+      "reply_count": 66,
+      "repost_count": 740
+    }
+  },
+  {
+    "id": "2131260194130636884",
+    "url": "https://x.com/DXT47/status/2131260194130636884",
+    "created_at": "2026-12-11T05:30:01.000Z",
+    "text": "The Messenger and Sea of Stars devs COOKING ONCE AGAIN !!!\n\n\"Explore an immersive handcrafted world where dungeons, secrets and strange encounters abound as you hunt the forces threatening to corrupt the fabric of reality.\" https://t.co/r87yvioEo0",
+    "author": {
+      "id": "1138116221046595585",
+      "name": "DXT7",
+      "username": "DXT47",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2120572381575987200/sKLEYmvi_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2131259751753261056/vid/avc1/1280x720/cKuDsE0upqcYFNDc.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2131259751753261056/img/hILqcvLgcBZA2_xL.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 192,
+      "impression_count": 19334,
+      "like_count": 881,
+      "quote_count": 7,
+      "reply_count": 12,
+      "repost_count": 81
+    }
+  },
+  {
+    "id": "2130677105826443330",
+    "url": "https://x.com/Vortyndev/status/2130677105826443330",
+    "created_at": "2026-12-09T14:53:02.000Z",
+    "text": "Another performance improvement for Lornhold.\n\nBaked animations, lower runtime costs, and more.\n\n29 → 62 average FPS.\n\n#gamedev #indiegame https://t.co/DphWXYb2hX",
+    "author": {
+      "id": "2001650255239294976",
+      "name": "Vortyn - LORNHOLD",
+      "username": "Vortyndev",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2114675484181004288/Z2yzXKOG_normal.png"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2130676108118970368/vid/avc1/1280x720/1G9mPrgfRunmBxlM.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2130676108118970368/img/_4KqsWU3QfqCiI1g.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamedev",
+      "indiegame"
+    ],
+    "metrics": {
+      "bookmark_count": 20,
+      "impression_count": 3731,
+      "like_count": 122,
+      "quote_count": 0,
+      "reply_count": 4,
+      "repost_count": 4
+    }
+  },
+  {
+    "id": "2130771265904636069",
+    "url": "https://x.com/kiaran_ritchie/status/2130771265904636069",
+    "created_at": "2026-12-09T21:07:12.000Z",
+    "text": "Very happy to finally announce Clay Graph! \n\nIt's a brand new 3d animation software I've been working on. The concept is simple: I've paired a native OpenUSD data model with a unified C# runtime. \n\nYour data is OpenUSD.\nYour rigging/behavior is all C#.\n\nNo spaghetti graphs or mixed runtime concepts. By unifying around C#, and providing highly curated APIs, you can build clean, production grade, animation systems in minutes. \n\nC# behaviors can control every prim, attribute or skeleton joint in your USD stage. Setting up a custom rig is as simple as iterating with your MCP agent to establish the exact behavior you want.\n\nAnd for animators, we have a unified Timeline / Dope and Graph editor for keyframing. And a comprehensive non-linear Mixer system for blending, warping and generating animation.\n\nLive puppeteering is a first class citizen with behaviors that can be driven by a controller or a keyboard. \n\nYou can bake motion from any source into a normal skeletal animation and export it to your favorite engine/format.\n\nThere's so much more to discuss. It's honestly a whole new paradigm for 3d animation. I'm releasing it 100% free for now (and much of it will remain totally free forever).\n\nPlease follow me and join our discord. I've pushed this thing as far as I can on my own. Now I really want feedback from real productions. \n\nTogether, I really think we have a shot at building an animation system that removes the hassle and headache while helping you achieve your vision faster than ever before.",
+    "author": {
+      "id": "892054948052992000",
+      "name": "Kiaran Ritchie",
+      "username": "kiaran_ritchie",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1248690497268248576/m3mzs4Yl_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2130765841277075458/vid/avc1/1920x1080/jktIqXTXMQYsmYE6.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2130765841277075458/img/M1Gv51EK44HQNlkY.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1513,
+      "impression_count": 111928,
+      "like_count": 1582,
+      "quote_count": 21,
+      "reply_count": 64,
+      "repost_count": 179
+    }
+  },
+  {
+    "id": "2130411519980769280",
+    "url": "https://x.com/miketuritzin/status/2130411519980769280",
+    "created_at": "2026-12-08T21:17:42.000Z",
+    "text": "Diagramming two-pass GPU occlusion culling:\n\nThis has become a standard algo in GPU-driven rendering, used in Unreal's Nanite and meshlet-based renderers. I also use it!\n\nWe start with the depth buffer from the prior frame, which lets us test which (SDF) bricks ...\n\n1/ https://t.co/VQu3p39MA3",
+    "author": {
+      "id": "39017120",
+      "name": "Mike Turitzin",
+      "username": "miketuritzin",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1774650855381434368/baxhtP4P_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HZC2ycta8AAynbt.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 423,
+      "impression_count": 20017,
+      "like_count": 414,
+      "quote_count": 3,
+      "reply_count": 4,
+      "repost_count": 33
+    }
+  },
+  {
+    "id": "2129677795781443818",
+    "url": "https://x.com/Joshua_Judd_VFX/status/2129677795781443818",
+    "created_at": "2026-12-06T20:42:08.000Z",
+    "text": "Working on my VFX portfolio for @riotgames\nBrindle, Chronicler of the Freljord\n\nCouldn't have gotten this far without @VFXApprentice stay tuned for more!\n\n#riotgames #leagueoflegends #LeagueOfLegendsFanArt #freljord #yordle #unrealengine #vfx #animation #characteranimation https://t.co/cMjc16ezBz",
+    "author": {
+      "id": "2129674942425767969",
+      "name": "Joshua Judd",
+      "username": "Joshua_Judd_VFX",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2134091261963325440/2U9w7cv7_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129675843836272640/vid/avc1/1150x720/Xty87PwyNHyxG7d0.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129675843836272640/img/3Vdk4c_niUlCgdob.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "riotgames",
+      "leagueoflegends",
+      "LeagueOfLegendsFanArt",
+      "freljord",
+      "yordle",
+      "unrealengine",
+      "vfx",
+      "animation",
+      "characteranimation"
+    ],
+    "metrics": {
+      "bookmark_count": 19,
+      "impression_count": 2189,
+      "like_count": 68,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 2
+    }
+  },
+  {
+    "id": "2129368323045654727",
+    "url": "https://x.com/Yothuba_3/status/2129368323045654727",
+    "created_at": "2026-12-06T00:12:24.000Z",
+    "text": "リアルタイムシャドウ+fog対応のLED専用GI\nフレーム蓄積で解析とかしてないので色変わったら即反応する！これならライブでも使えるかも😎 https://t.co/26aNjFhoLd",
+    "author": {
+      "id": "994315290124042240",
+      "name": "Yothuba(よつば)",
+      "username": "Yothuba_3",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1581593534745825280/PdRZScWa_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129368292163014656/vid/avc1/1920x1080/C9gWJJhv3FLHHWCf.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129368292163014656/img/y3tRTENBn7PKxZ0S.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 281,
+      "impression_count": 35934,
+      "like_count": 552,
+      "quote_count": 2,
+      "reply_count": 12,
+      "repost_count": 28
+    }
+  },
+  {
+    "id": "2129209267861549162",
+    "url": "https://x.com/LockeeChase/status/2129209267861549162",
+    "created_at": "2026-12-05T13:40:22.000Z",
+    "text": "My world is cursed with eternal night https://t.co/2vyXvjS8rZ https://t.co/g4vmgBVBam",
+    "author": {
+      "id": "3198151231",
+      "name": "VideoVamp💉 COMMISSION INFO IN PINNED",
+      "username": "LockeeChase",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2120908232369606656/NZ5cSegV_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "1986603599539970059",
+      "text": "My world is...funky, I guess https://t.co/Zp0SW18WbA https://t.co/SrrJ046zvH",
+      "author_name": null,
+      "author_username": "codexnoirmatic",
+      "created_at": "2025-11-07T01:16:22.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iYxXgAEvmzP.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iYzWYAAoe9k.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iYzXAAAee05.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iYyWIAACetr.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iY1XAAAOr6l.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iYyW4AAShlS.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iY3WAAAN_rf.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYx4iY0WIAAuW4S.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 800,
+      "impression_count": 90297,
+      "like_count": 3408,
+      "quote_count": 4,
+      "reply_count": 13,
+      "repost_count": 357
+    }
+  },
+  {
+    "id": "2130031390569934887",
+    "url": "https://x.com/himawari_hito/status/2130031390569934887",
+    "created_at": "2026-12-07T20:07:12.000Z",
+    "text": "Thank you to the artists behind the Spider-Verse films. You guys inspired an whole generation of us. ❤️\n\nHere's a little gift for all of you!🌻 https://t.co/2K22w6saMh",
+    "author": {
+      "id": "3692179212",
+      "name": "Tawan Sunflower",
+      "username": "himawari_hito",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1718942902355914752/XIxw3oLs_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2130024919383805952/vid/avc1/1080x1080/5LKv1u6ghu66HwYz.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2130024919383805952/img/Wy2UyERCPCWCPptR.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 7729,
+      "impression_count": 368933,
+      "like_count": 20461,
+      "quote_count": 43,
+      "reply_count": 54,
+      "repost_count": 1622
+    }
+  },
+  {
+    "id": "2129690797054607571",
+    "url": "https://x.com/TheDukeofFland/status/2129690797054607571",
+    "created_at": "2026-12-06T21:33:48.000Z",
+    "text": "Doing my part to spread the word about this amazing game by sharing animations from the Chinese version of Sea of Remnants, please pardon any shuttering. In order: Edward, Samson(my fave), Empress, Baron.  (1/2) #SeaofRemnants  #DawnbreakerCBT #sor https://t.co/ZdTZEVVOq7",
+    "author": {
+      "id": "1142785158493462530",
+      "name": "FD",
+      "username": "TheDukeofFland",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2072655467671621633/idTbfmef_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129690151672487936/vid/avc1/1280x720/I9njvWIyHt0znAon.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129690151672487936/img/nGjcb7rVGF5H-f4R.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129690104125898752/vid/avc1/1280x720/vWw8Y6CuWMIFk9k0.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129690104125898752/img/Ocneo3ZjcAZdeY0X.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129690150426808320/vid/avc1/1280x720/zUMeb6aKzsnHU-k6.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129690150426808320/img/RMDtRLlVYPhyTL9c.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129690104817983488/vid/avc1/1280x720/WlEG1jq_fEmaR3yK.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129690104817983488/img/1GrSEl9Q_CXRKxba.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "SeaofRemnants",
+      "DawnbreakerCBT",
+      "sor"
+    ],
+    "metrics": {
+      "bookmark_count": 1951,
+      "impression_count": 181762,
+      "like_count": 6648,
+      "quote_count": 110,
+      "reply_count": 59,
+      "repost_count": 789
+    }
+  },
+  {
+    "id": "2129288036357955754",
+    "url": "https://x.com/CalderMoore_/status/2129288036357955754",
+    "created_at": "2026-12-05T18:53:22.000Z",
+    "text": "The great thing with stylized rendering is you only need a few textures! This entire scene was made with 3 tile-able textures!\n\nCome learn how in my course! enrollment is ending tmo!\n\nLink in Bio https://t.co/zvz9QaRdXr",
+    "author": {
+      "id": "1445801405139152905",
+      "name": "Calder Moore",
+      "username": "CalderMoore_",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1665792636073185280/rPz-oTq9_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYzAIdVbMAAWkD2.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 447,
+      "impression_count": 24600,
+      "like_count": 989,
+      "quote_count": 2,
+      "reply_count": 7,
+      "repost_count": 41
+    }
+  },
+  {
+    "id": "2129560281676407046",
+    "url": "https://x.com/offthehookgames/status/2129560281676407046",
+    "created_at": "2026-12-06T12:55:11.000Z",
+    "text": "4 years making a game that feels like dredge meets barotrauma meets fears to fathom. \n\nIt's called Thalassomania https://t.co/CVgb1AZKRc",
+    "author": {
+      "id": "1632451123545079808",
+      "name": "Thalassomania | DEMO OUT NOW!",
+      "username": "offthehookgames",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1633263857870286852/u_gJAPCP_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129558908737916928/vid/avc1/960x720/yNX3ZBjMb6isqAEz.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129558908737916928/img/iZGnK41YCeD5esny.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 963,
+      "impression_count": 64350,
+      "like_count": 2450,
+      "quote_count": 5,
+      "reply_count": 18,
+      "repost_count": 202
+    }
+  },
+  {
+    "id": "2129373796322742640",
+    "url": "https://x.com/SrRafles/status/2129373796322742640",
+    "created_at": "2026-12-06T00:34:09.000Z",
+    "text": "I've heard that some people are reselling my asset packs \nIf you're a student or indie developer who finds the official prices difficult to afford, just  reach out\nPlease be aware that if you purchase these  from other  sellers, you won't have a valid license for your projects ❤️ https://t.co/mFpjQqnYX4",
+    "author": {
+      "id": "520327034",
+      "name": "✨Rafles✨",
+      "username": "SrRafles",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1476690422336532484/OuhUA4h2_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "1768329810118365321",
+      "text": "⚡️⚡️IT'S OUT! Featuring over 50 flipbook and more Unity Effects! \nLaunching simultaneously on Artstation, Gumroad and Unity Asset Store!\nUse RELEASE_10 in both webs to get a 10% off!\nBreakdown and links ⏬⏬ https://t.co/uTGYNuIrv0",
+      "author_name": "✨Rafles✨",
+      "author_username": "SrRafles",
+      "created_at": "2024-03-14T17:34:15.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 234,
+      "impression_count": 17091,
+      "like_count": 475,
+      "quote_count": 1,
+      "reply_count": 4,
+      "repost_count": 39
+    }
+  },
+  {
+    "id": "2129585544237625379",
+    "url": "https://x.com/SavedPixel/status/2129585544237625379",
+    "created_at": "2026-12-06T14:35:34.000Z",
+    "text": "Imagine reshaping an entire texture without having to redo the UVs of a single model.\n\nI've been working on making gradient texturing non-destructive in Blender.\n\nHere's one of my favourite additions to Palette Grid V2 :)\n\n#b3d #gamedev #3DArt https://t.co/5XFzG0hCIm",
+    "author": {
+      "id": "1580188281576226818",
+      "name": "Bahri Rayen",
+      "username": "SavedPixel",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1580188335024357378/K_HSt4Lq_normal.png"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2129585436620148736/vid/avc1/1600x1000/z-ujAA-GYepD1p-W.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2129585436620148736/img/MRfqOW2yf8HlKWfX.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "b3d",
+      "gamedev",
+      "3DArt"
+    ],
+    "metrics": {
+      "bookmark_count": 695,
+      "impression_count": 23129,
+      "like_count": 1115,
+      "quote_count": 0,
+      "reply_count": 9,
+      "repost_count": 59
+    }
+  },
+  {
+    "id": "2129290885263155344",
+    "url": "https://x.com/JangaFX/status/2129290885263155344",
+    "created_at": "2026-12-05T19:04:42.000Z",
+    "text": "🩸Piotr Czternasty created some insane blood spatters with LiquiGen and our mesh flipbook exports. This method can give you compelling results at a low cost! https://t.co/QiHPftnnjh",
+    "author": {
+      "id": "4886880115",
+      "name": "JangaFX Software",
+      "username": "JangaFX",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1989367673440837636/VWKuuDpu_normal.png"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/ext_tw_video/2129290717218414592/pu/vid/avc1/1280x720/VvI-Vuea2odrlG7L.mp4?tag=12",
+        "preview_image_url": "https://pbs.twimg.com/ext_tw_video_thumb/2129290717218414592/pu/img/IIMeqCKB6LtQEXyD.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 300,
+      "impression_count": 20142,
+      "like_count": 478,
+      "quote_count": 3,
+      "reply_count": 8,
+      "repost_count": 33
+    }
+  },
+  {
+    "id": "2127878913657639050",
+    "url": "https://x.com/tinto_gamedev/status/2127878913657639050",
+    "created_at": "2026-12-01T21:34:01.000Z",
+    "text": "Been working on adding a ranged option for Project Goblin: enter the Magick Bow!\n\nIt's capable of firing single shots from the hip or while aiming, while also allowing a homing multi-shot. Hope you like it! #gamedev #indiegame https://t.co/8edrAeaXMg",
+    "author": {
+      "id": "1959777915022815232",
+      "name": "Tinto",
+      "username": "tinto_gamedev",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2080405383391166464/mPiNYSzZ_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2127878140257075200/vid/avc1/1280x720/rXy2U2_jjfdUag8K.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2127878140257075200/img/zOVqvFYQvb1OaTzM.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamedev",
+      "indiegame"
+    ],
+    "metrics": {
+      "bookmark_count": 55,
+      "impression_count": 6831,
+      "like_count": 373,
+      "quote_count": 1,
+      "reply_count": 23,
+      "repost_count": 39
+    }
+  },
+  {
+    "id": "2127512249484931541",
+    "url": "https://x.com/IndieGameJoe/status/2127512249484931541",
+    "created_at": "2026-11-30T21:17:02.000Z",
+    "text": "You have to fit squishy cats together like puzzle pieces and every one of them is VERY picky about where it sits\n\n- Keep grumpy cats away from noisy ones\n- 40+ cats with real personalities\n- Each cat has its own voice, temper and strict demands\n\nIt's called Catomino. https://t.co/lVTzOMAAsH",
+    "author": {
+      "id": "3410178940",
+      "name": "Indie Game Joe",
+      "username": "IndieGameJoe",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1384258548448698377/W9iLPojX_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2127510712289292288/vid/avc1/3840x2160/0ZfNSE_I5ehn6e2k.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2127510712289292288/img/hhULzlrGr-miFPTs.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 2567,
+      "impression_count": 481331,
+      "like_count": 6550,
+      "quote_count": 115,
+      "reply_count": 117,
+      "repost_count": 1030
+    }
+  },
+  {
+    "id": "2126804106895650981",
+    "url": "https://x.com/ScbySnak/status/2126804106895650981",
+    "created_at": "2026-11-28T22:23:07.000Z",
+    "text": "something lurks behind the scene\n\n#ScreenshotSaturday https://t.co/qVYu7oasi3",
+    "author": {
+      "id": "1130833007147966464",
+      "name": "Scoobych ☩ KILLPAST",
+      "username": "ScbySnak",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2110030772832759808/G6s6ci3U_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2126803716632084482/vid/avc1/1280x720/EPChJqGBLmuN8Kda.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2126803716632084482/img/rOzDHyAnzagH0VAC.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "ScreenshotSaturday"
+    ],
+    "metrics": {
+      "bookmark_count": 132,
+      "impression_count": 13234,
+      "like_count": 484,
+      "quote_count": 1,
+      "reply_count": 7,
+      "repost_count": 38
+    }
+  },
+  {
+    "id": "2127454082696991104",
+    "url": "https://x.com/vladkrutenyuk/status/2127454082696991104",
+    "created_at": "2026-11-30T17:25:54.000Z",
+    "text": "Introducing a refined version of GTA 6 octahedral impostors in @threejs:\n- depth parallax and a few other fixes\n- live debug visualizations for the key stages of the shader pipeline\n\nLive demo: https://t.co/ehi88Je8zV\nSource, as before, open in the editor right in your browser: https://t.co/HVc15OMRF6\n\nUnder the hood it's still 3 blended views from a 64-view atlas, drawn on 8 silhouette strips whose 4-bit edges are packed into two uints per view and merged in the vertex shader.\n\nWhat's new is depth. Every fragment casts the real camera ray, reads the baked depth where it hits the frame plane and steps along the ray to the surface, so all 3 views sample the same point of the tree and the ghosting between them is gone.\n\nAlong the way I moved the view rays to per-fragment, fixed the trunk seams between strips, picked mips from the unshifted UVs and dilated depth past the silhouette edges.\n\nThe tutorial article is updated too.\n\n#threejs #webgpu #gamedev #kvyverse",
+    "author": {
+      "id": "891336723925544960",
+      "name": "Vladislav Kruteniuk",
+      "username": "vladkrutenyuk",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1951577444726476800/oxKZOSc0_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://kvyverse.com/octahedral-tree-impostors",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://kvyverse.com/editor/world/6b0041d2e78fe5de949e5722",
+        "title": null,
+        "description": null
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2127453889842606080/vid/avc1/1240x1080/KePC9WB7HFhVQXbw.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2127453889842606080/img/Wrva3L1A_EpkOxM8.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "threejs",
+      "webgpu",
+      "gamedev",
+      "kvyverse"
+    ],
+    "metrics": {
+      "bookmark_count": 1570,
+      "impression_count": 76798,
+      "like_count": 1586,
+      "quote_count": 17,
+      "reply_count": 27,
+      "repost_count": 167
+    }
+  },
+  {
+    "id": "2126818120153055411",
+    "url": "https://x.com/pascalblanche/status/2126818120153055411",
+    "created_at": "2026-11-28T23:18:48.000Z",
+    "text": "In the mood for some more cyberpunk inspiration ? https://t.co/4jIKcZbVhm",
+    "author": {
+      "id": "60467068",
+      "name": "Pascal Blanché",
+      "username": "pascalblanche",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1997880619041169408/FfnlfKI-_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5CF0XQAAdGkW.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5GulW8AAHhZ7.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5GutWIAADEDh.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5GuoWIAArgdw.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5JiuXUAAHBzM.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5MSCXUAE4Se_.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5MSHW8AAVNBJ.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5OfVXcAAIO-7.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5OhDXQAE43CS.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5SA9XYAAKKjs.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5SB5WwAAS1ee.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5SCMWsAE5zmx.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5c1rXYAIIFop.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HYP5fY6XEAApqzN.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 666,
+      "impression_count": 64168,
+      "like_count": 3048,
+      "quote_count": 5,
+      "reply_count": 25,
+      "repost_count": 257
+    }
+  },
+  {
+    "id": "1621229990267310081",
+    "url": "https://x.com/zozuar/status/1621229990267310081",
+    "created_at": "2023-02-02T19:32:05.000Z",
+    "text": "#つぶやきGLSL https://t.co/DJz37Mx6gK\nvec2 n,q,p=(FC.xy-.5*r)/r.y;\nfloat d=dot(p,p),S=9.,i,a,j;\nfor(mat2 m=rotate2D(5.);j++<30.;){\n  p*=m;\n  n*=m;\n  q=p*S+t*4.+sin(t*4.-d*6.)*.8+j+n;\n  a+=dot(cos(q)/S,vec2(.2));\n  n-=sin(q);\n  S*=1.2;\n}\no+=(a+.2)*vec4(4,2,1,0)+a+a-d; https://t.co/EBVpCJXhMO",
+    "author": {
+      "id": "2435639028",
+      "name": "yonatan",
+      "username": "zozuar",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1040346769312428032/BzNsi7UX_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://twigl.app?ol=true&ss=-NNIajM4aEzy75lqtAUd",
+        "title": "twigl.app",
+        "description": "twigl.app is an online editor for One tweet shader, with gif or webm generator and sound shader."
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/ext_tw_video/1621229883559903232/pu/vid/720x720/d4PXHSq2Db8A8JCG.mp4?tag=12",
+        "preview_image_url": "https://pbs.twimg.com/ext_tw_video_thumb/1621229883559903232/pu/img/Tis_xfItNqaNqE8-.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "つぶやきGLSL"
+    ],
+    "metrics": {
+      "bookmark_count": 2234,
+      "impression_count": 975217,
+      "like_count": 8486,
+      "quote_count": 125,
+      "reply_count": 125,
+      "repost_count": 943
+    }
+  },
+  {
+    "id": "2125652280951386413",
+    "url": "https://x.com/hannahjosephRPG/status/2125652280951386413",
+    "created_at": "2026-11-25T18:06:11.000Z",
+    "text": "jiggle up level up\n\n#banquetforfools #twilightrevelry #onemonthplusafewdaysonly #rpg #crpg https://t.co/AdjKPSPhdG",
+    "author": {
+      "id": "955551193",
+      "name": "H+J games🌙Banquet March 5th!",
+      "username": "hannahjosephRPG",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1837541002745090048/NK1RlsI2_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "animated_gif",
+        "url": "https://video.twimg.com/tweet_video/HX_UrDOWAAAusgO.mp4",
+        "preview_image_url": "https://pbs.twimg.com/tweet_video_thumb/HX_UrDOWAAAusgO.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "banquetforfools",
+      "twilightrevelry",
+      "onemonthplusafewdaysonly",
+      "rpg",
+      "crpg"
+    ],
+    "metrics": {
+      "bookmark_count": 235,
+      "impression_count": 15072,
+      "like_count": 1238,
+      "quote_count": 1,
+      "reply_count": 8,
+      "repost_count": 67
+    }
+  },
+  {
+    "id": "2126116672272740556",
+    "url": "https://x.com/hajimeCG/status/2126116672272740556",
+    "created_at": "2026-11-27T00:51:30.000Z",
+    "text": "動的に作れるとは思うが、これレンダリングやメモリの削減になるんだろか？🤔\nカメラ向きから1本だけ焼いて、それをインスタンスするとか？ https://t.co/bLjoVg7Ino",
+    "author": {
+      "id": "1614170769839489024",
+      "name": "はじCG",
+      "username": "hajimeCG",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1845655687181094913/CDNoABEJ_normal.png"
+    },
+    "quoted_post": {
+      "id": "2126080332789322094",
+      "text": "@timsoret Yep, but trees aren’t sprites. They are dynamic impostors https://t.co/QtmqlSb3yl",
+      "author_name": null,
+      "author_username": "IlFglososin",
+      "created_at": "2026-11-26T22:27:06.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 36,
+      "impression_count": 12655,
+      "like_count": 70,
+      "quote_count": 0,
+      "reply_count": 3,
+      "repost_count": 3
+    }
+  },
+  {
+    "id": "2126132684724584886",
+    "url": "https://x.com/bgolus/status/2126132684724584886",
+    "created_at": "2026-11-27T01:55:08.000Z",
+    "text": "This feels a bit like the frustum culling gif from Horizon Zero Dawn, but it’s also causing some game devs to be surprised.\n\nBut the reasons are different.\n\nIt looks really cool, and is on the surface a smart idea. But… https://t.co/r5uxcKCDrm",
+    "author": {
+      "id": "182558685",
+      "name": "Ben Golus⚠️⭕",
+      "username": "bgolus",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1273725687086452737/s_Utcn9m_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2126007654388535744",
+      "text": "В GTA6 хитрым образом используется оптимизация Impostors. Вместо одного квада они испльзуют 8 квадов для минимизации альфа теста. Впервые такое вижу и даже не задумывался ранее что так можно\n\n#ps5 #xbox #gta6 #gta6port #gta6pc https://t.co/B8tT3DnFWH",
+      "author_name": null,
+      "author_username": "ilfglososin",
+      "created_at": "2026-11-26T17:38:18.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 357,
+      "impression_count": 54694,
+      "like_count": 380,
+      "quote_count": 1,
+      "reply_count": 13,
+      "repost_count": 26
+    }
+  },
+  {
+    "id": "2125001098087776442",
+    "url": "https://x.com/asynkimo/status/2125001098087776442",
+    "created_at": "2026-11-23T22:58:37.000Z",
+    "text": "Texture trails are one of my favorite tricks for 2D games\n\nOne texture remembers where the player walked, and each terrain uses it in its own way https://t.co/GmbRdDscYr",
+    "author": {
+      "id": "1488141972707676165",
+      "name": "Kimo",
+      "username": "asynkimo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2019105493784915968/cEGxJ8IQ_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2124999375369707520/vid/avc1/1920x1080/6TUufE_Kf1yxlg4D.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2124999375369707520/img/fX2G1AlfTPWnvtxJ.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 853,
+      "impression_count": 50287,
+      "like_count": 1632,
+      "quote_count": 7,
+      "reply_count": 12,
+      "repost_count": 114
+    }
+  },
+  {
+    "id": "2125360285074755839",
+    "url": "https://x.com/artofsully/status/2125360285074755839",
+    "created_at": "2026-11-24T22:45:53.000Z",
+    "text": "recorded some paper foley SFX for the PolyPaint website tonight for pure self-indulgence  - VERY satisfying hahaha\nhttps://t.co/DJc8Ek4jcN https://t.co/tHaq8mjdNq",
+    "author": {
+      "id": "764093410290511872",
+      "name": "SULLY 🔥",
+      "username": "artofsully",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2117374509405622272/XoUoQOIh_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://polypaint.artofsully.com",
+        "title": "PolyPaint - Instruction Booklet",
+        "description": "The PolyPaint instruction booklet: documentation and feedback for PolyPaint, a vertex colour and normals painting tool for the Unity Editor."
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2125359660383293440/vid/avc1/960x720/kxoRmHnPglx77v5s.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2125359660383293440/img/TwXfVTYTbIRY8oQe.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 82,
+      "impression_count": 5733,
+      "like_count": 228,
+      "quote_count": 1,
+      "reply_count": 8,
+      "repost_count": 22
+    }
+  },
+  {
+    "id": "2125253502029197767",
+    "url": "https://x.com/PochekuninaYana/status/2125253502029197767",
+    "created_at": "2026-11-24T15:41:34.000Z",
+    "text": "VFX Magic attack \nAdobe Animate \n \n#flipbook #Animation #explosion #hit #VFX #2d #animation #framebyframe #adobeanimate #cartoon #flipbook #flame #fire #NoAI #iapochekunina https://t.co/ui4JRT95fT",
+    "author": {
+      "id": "1849913587025989632",
+      "name": "Pochekunina Yana",
+      "username": "PochekuninaYana",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1849914360648413184/fStYpqmI_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "animated_gif",
+        "url": "https://video.twimg.com/tweet_video/HX5qn-kXsAAg_co.mp4",
+        "preview_image_url": "https://pbs.twimg.com/tweet_video_thumb/HX5qn-kXsAAg_co.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "flipbook",
+      "Animation",
+      "explosion",
+      "hit",
+      "VFX",
+      "2d",
+      "animation",
+      "framebyframe",
+      "adobeanimate",
+      "cartoon",
+      "flame",
+      "fire",
+      "NoAI",
+      "iapochekunina"
+    ],
+    "metrics": {
+      "bookmark_count": 91,
+      "impression_count": 26609,
+      "like_count": 247,
+      "quote_count": 0,
+      "reply_count": 1,
+      "repost_count": 19
+    }
+  },
+  {
+    "id": "2124670727005917647",
+    "url": "https://x.com/hun0fx/status/2124670727005917647",
+    "created_at": "2026-11-23T01:05:50.000Z",
+    "text": "I have published a toolkit for VFX Artists - you can create dissolve maps, flow maps, highlights etc..\nComes with krita plugin and standalone tool!\nYou can download free!! or.. buy me a cup of coffee with donation haha\nhttps://t.co/PH3ckAe2Vl\n#realtimevfx #gamedev https://t.co/cn0E58gfjh",
+    "author": {
+      "id": "1912701362556809216",
+      "name": "Hun0FX",
+      "username": "hun0fx",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1973623664651415552/l_iudsR9_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://hun0fx.itch.io/anim-tools",
+        "title": "hun0 Anim Tools — FX animation toolkit for Krita (+ standalone Windows app) by Hun0FX",
+        "description": "FX animation toolkit for Krita, also as a standalone Windows app."
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2124670326512771072/vid/avc1/1112x720/ZYalsCsqclkOPn4x.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2124670326512771072/img/cYw_U_PywV0imFym.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "realtimevfx",
+      "gamedev"
+    ],
+    "metrics": {
+      "bookmark_count": 528,
+      "impression_count": 15845,
+      "like_count": 537,
+      "quote_count": 3,
+      "reply_count": 7,
+      "repost_count": 71
+    }
+  },
+  {
+    "id": "2123796620009464196",
+    "url": "https://x.com/asynkimo/status/2123796620009464196",
+    "created_at": "2026-11-20T15:12:27.000Z",
+    "text": "Since a lot of people asked if this is 3D or voxels\n\nIt's just 15 flat sprites stacked on top of each other, so you can edit it in any pixel editor\n\n(Full guide in the comments) https://t.co/uj8zp0j3jB https://t.co/Rqdihz5Xor",
+    "author": {
+      "id": "1488141972707676165",
+      "name": "Kimo",
+      "username": "asynkimo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2019105493784915968/cEGxJ8IQ_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2121716250820964431",
+      "text": "You can turn pixel art to any angle with sprite stacking https://t.co/3DwGyVD3SO",
+      "author_name": "Kimo",
+      "author_username": "asynkimo",
+      "created_at": "2026-11-14T21:25:48.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2123795928364486657/vid/avc1/1080x1080/SxO3UuL49MyTiGev.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2123795928364486657/img/V432N4KRskTHb27z.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 12866,
+      "impression_count": 1605810,
+      "like_count": 34468,
+      "quote_count": 291,
+      "reply_count": 288,
+      "repost_count": 4019
+    }
+  },
+  {
+    "id": "2123720612564574441",
+    "url": "https://x.com/delaigrodela/status/2123720612564574441",
+    "created_at": "2026-11-20T10:10:25.000Z",
+    "text": "I believe that in a game, you can never have too many screens. I even created a simple interaction with them, without telling the player that the background screen could be interacted with. #gamedev #indiegame #indiedev https://t.co/Xbs3f85L6a",
+    "author": {
+      "id": "1350595599272464392",
+      "name": "Alien 👽 Max | 🇺🇦 game developer",
+      "username": "delaigrodela",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2064794079838314496/RDR-tbdo_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2123719988032765952/vid/avc1/1280x720/E8yCcToLFWtqahM6.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2123719988032765952/img/WPNMPZdG-uymElbL.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamedev",
+      "indiegame",
+      "indiedev"
+    ],
+    "metrics": {
+      "bookmark_count": 30,
+      "impression_count": 2149,
+      "like_count": 96,
+      "quote_count": 0,
+      "reply_count": 2,
+      "repost_count": 6
+    }
+  },
+  {
+    "id": "2122875089545019843",
+    "url": "https://x.com/hun0fx/status/2122875089545019843",
+    "created_at": "2026-11-18T02:10:37.000Z",
+    "text": "dissolve map generator https://t.co/WQCqeCxS4b",
+    "author": {
+      "id": "1912701362556809216",
+      "name": "Hun0FX",
+      "username": "hun0fx",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1973623664651415552/l_iudsR9_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122874961606176768/vid/avc1/1276x720/vtlSnq0eWOMv5fs5.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122874961606176768/img/CXCBeD06IW9-Ntqb.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122875060721700864/vid/avc1/1198x720/1urcE4ypcYlm42wC.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122875060721700864/img/51sd4FIDwXseXhGw.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 277,
+      "impression_count": 12341,
+      "like_count": 488,
+      "quote_count": 2,
+      "reply_count": 4,
+      "repost_count": 49
+    }
+  },
+  {
+    "id": "2122695754657542186",
+    "url": "https://x.com/asynkimo/status/2122695754657542186",
+    "created_at": "2026-11-17T14:18:00.000Z",
+    "text": "If your game has day/night cycles, use a LUT https://t.co/hFVmvtplsr",
+    "author": {
+      "id": "1488141972707676165",
+      "name": "Kimo",
+      "username": "asynkimo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2019105493784915968/cEGxJ8IQ_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122695125847396352/vid/avc1/1080x1080/yIKLdQ3gvsZC0YWO.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122695125847396352/img/4t-RIC_WyCXHa3-r.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1031,
+      "impression_count": 93649,
+      "like_count": 1624,
+      "quote_count": 7,
+      "reply_count": 26,
+      "repost_count": 92
+    }
+  },
+  {
+    "id": "2122619998980231447",
+    "url": "https://x.com/PuttiMW/status/2122619998980231447",
+    "created_at": "2026-11-17T09:16:58.000Z",
+    "text": "極座標は良い子です✨\n#AfterEffects https://t.co/vSKeuRVq0i",
+    "author": {
+      "id": "1354776254625374212",
+      "name": "プッティ",
+      "username": "PuttiMW",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1355528778827460609/xtxkMWkt_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122618779754811392/vid/avc1/1280x720/draNk-dK9Eba94FN.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122618779754811392/img/1T49Sb1tsn-k8VbM.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122619126258835456/vid/avc1/1280x720/vM9944OggJE-8SH9.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122619126258835456/img/nkCymd28P7dIeX72.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122619159926423552/vid/avc1/1280x720/98UJu8nFBfOpHRkh.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122619159926423552/img/PPEh-1OgV1QbINQm.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122619228931112960/vid/avc1/1080x1080/78uR7cpFZf1KhoVd.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122619228931112960/img/L6Zgl4bRg9K397Y8.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "AfterEffects"
+    ],
+    "metrics": {
+      "bookmark_count": 2262,
+      "impression_count": 81367,
+      "like_count": 3457,
+      "quote_count": 8,
+      "reply_count": 2,
+      "repost_count": 300
+    }
+  },
+  {
+    "id": "2122704943820022087",
+    "url": "https://x.com/heytibo/status/2122704943820022087",
+    "created_at": "2026-11-17T14:54:31.000Z",
+    "text": "2D soft body engine exploration in #godotengine https://t.co/bpjCxrRTWr",
+    "author": {
+      "id": "1162302419612721154",
+      "name": "HeyTibo 🇫🇷",
+      "username": "heytibo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2115479659127222272/v1vw8gMi_normal.png"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122704451282538496/vid/avc1/1280x720/7v_h6CozXHzLFCHq.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122704451282538496/img/mszPq-PTI43KRMf2.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "godotengine"
+    ],
+    "metrics": {
+      "bookmark_count": 117,
+      "impression_count": 11714,
+      "like_count": 347,
+      "quote_count": 0,
+      "reply_count": 6,
+      "repost_count": 21
+    }
+  },
+  {
+    "id": "2122348362611486768",
+    "url": "https://x.com/andreintg/status/2122348362611486768",
+    "created_at": "2026-11-16T15:17:35.000Z",
+    "text": "Spent the weekend experimenting with agentic mass-produced clothed characters, it involves:\n-ThreeJs quick 'n dirty tooling.\n-Opus 5.5 at the helm.\n-Plenty of nano🍌images.\n-Unbound Zero spitting out meshes @ ~4secs per mesh.\n-Naked goblins.\n\nExplained below 👇 https://t.co/AsBBfvj46a",
+    "author": {
+      "id": "2748436880",
+      "name": "Andrea Intg.",
+      "username": "andreintg",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1456609902030434307/1mcHtCXR_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2122340641422094337/vid/avc1/1170x720/8sbdtQOVHfLngrTP.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2122340641422094337/img/LDb3_A8SHG7CKrAn.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 194,
+      "impression_count": 9537,
+      "like_count": 160,
+      "quote_count": 1,
+      "reply_count": 7,
+      "repost_count": 11
+    }
+  },
+  {
+    "id": "2122178798586106052",
+    "url": "https://x.com/pascalblanche/status/2122178798586106052",
+    "created_at": "2026-11-16T04:03:48.000Z",
+    "text": "Serie inspired by Lovecraft's Pantheon https://t.co/k8P9L5vv9D",
+    "author": {
+      "id": "60467068",
+      "name": "Pascal Blanché",
+      "username": "pascalblanche",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1997880619041169408/FfnlfKI-_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN9zDzXcAEc68d.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-AyjWoAE6gO6.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-LqbWMAAGtBP.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-LqjXYAAD4PV.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-LqiWoAASvJ2.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-SkqWkAAG-tS.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-SlpXMAAY7xv.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HXN-SkzXYAIKw15.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 362,
+      "impression_count": 30994,
+      "like_count": 2170,
+      "quote_count": 6,
+      "reply_count": 12,
+      "repost_count": 307
+    }
+  },
+  {
+    "id": "2120831428586053693",
+    "url": "https://x.com/delaigrodela/status/2120831428586053693",
+    "created_at": "2026-11-12T10:49:50.000Z",
+    "text": "Dark matter could be black, it's unknown, or it could be red, like in Star Trek. But in the game it won't just be dark matter. The main thing is how it all behaves and its interactivity in response to the player's actions. It’s all about the gameplay, baby! https://t.co/G9AVAC1X9q https://t.co/EQrCtZ0l4u",
+    "author": {
+      "id": "1350595599272464392",
+      "name": "Alien 👽 Max | 🇺🇦 game developer",
+      "username": "delaigrodela",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2064794079838314496/RDR-tbdo_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2120600266269503869",
+      "text": "Dark Matter? On the Moon? This is part of the technology you will encounter. You want to know more. Take a look at this Unreal Engine material, a small piece of interactivity. Don't forget to add the CHARGE.R game to your Steam wishlist.\n#indiegame #gamedev #UnrealEngine #scifi https://t.co/5SxYk8iRPD",
+      "author_name": null,
+      "author_username": "charge_r_game",
+      "created_at": "2026-11-11T19:31:16.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2120830788769873920/vid/avc1/1280x720/1XbDg4nbTExWVMuv.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2120830788769873920/img/5QKzp4BwKQwxMRYi.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 81,
+      "impression_count": 3615,
+      "like_count": 167,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 14
+    }
+  },
+  {
+    "id": "2120371661035700297",
+    "url": "https://x.com/danielsantalla/status/2120371661035700297",
+    "created_at": "2026-11-11T04:22:53.000Z",
+    "text": "Experimenting with this 2D water shader... just one sprite, and you can easily draw the flow in the editor! \n\nStill needs work, but I'll post a tutorial once I nail down the technique😅\n#Unity https://t.co/QuebnI4EgL",
+    "author": {
+      "id": "240418578",
+      "name": "Daniel Santalla | VFX & tech artist",
+      "username": "danielsantalla",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1201373643478986752/ExDf7mP0_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2120371570371674112/vid/avc1/720x720/S4UwiZjZoui4-DdQ.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2120371570371674112/img/Ba-O0xTWRRNY1Eyy.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "Unity"
+    ],
+    "metrics": {
+      "bookmark_count": 1443,
+      "impression_count": 77883,
+      "like_count": 3272,
+      "quote_count": 7,
+      "reply_count": 46,
+      "repost_count": 210
+    }
+  },
+  {
+    "id": "2120561192288563679",
+    "url": "https://x.com/80Level/status/2120561192288563679",
+    "created_at": "2026-11-11T16:56:01.000Z",
+    "text": "This free Blender add-on lets you visually edit animation directly in the viewport instead of working in the Graph Editor.\n\nDownload Editable Motion Paths: https://t.co/RiSttoZ4SB https://t.co/pa3ZQC0Wti",
+    "author": {
+      "id": "2913699628",
+      "name": "80 LEVEL",
+      "username": "80Level",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2132821509705961472/FhfOLBEh_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://80.lv/articles/edit-your-blender-animations-just-like-editing-mesh-with-this-free-tool",
+        "title": "Edit Animation Curves Directly In Viewport With This Free Blender Tool",
+        "description": "No need to switch to the Graph Editor and manipulate F-curves."
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2120561179655348224/vid/avc1/1280x720/JHz13meWJb97YUuR.mp4?tag=16",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2120561179655348224/img/brgTwzYadJGj8T9G.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1252,
+      "impression_count": 40505,
+      "like_count": 1474,
+      "quote_count": 12,
+      "reply_count": 14,
+      "repost_count": 118
+    }
+  },
+  {
+    "id": "2120546195336786233",
+    "url": "https://x.com/VIMO_97/status/2120546195336786233",
+    "created_at": "2026-11-11T15:56:25.000Z",
+    "text": "With 3d gradient texturing you dont need heavy texture maps to get rich details\nBy stretching the UVs across a tiny color gradient, geometry does all the heavy lifting\nIt works similarly to a trim sheet, but built entirely for mobile optimization\n\n#Misfitz #blender #mobilegames https://t.co/8RwGEhBQkr",
+    "author": {
+      "id": "3308063465",
+      "name": "Vicente Moscardó Ribes",
+      "username": "VIMO_97",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1798047953489399808/4tUitZTI_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2120545194575642624/vid/avc1/720x720/a-joXl1YzR_Sv4Tg.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2120545194575642624/img/XPc9rIZOEi-ly3Ql.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "Misfitz",
+      "blender",
+      "mobilegames"
+    ],
+    "metrics": {
+      "bookmark_count": 3798,
+      "impression_count": 152040,
+      "like_count": 8020,
+      "quote_count": 31,
+      "reply_count": 45,
+      "repost_count": 652
+    }
+  },
+  {
+    "id": "2102599619771588691",
+    "url": "https://x.com/AversionReality/status/2102599619771588691",
+    "created_at": "2026-09-23T03:23:08.000Z",
+    "text": "Like other 3D line art, the quality is still heavily dependent on your mesh. This tool gives more options, but it isn't a magic button to get nice lines on any model. Dirty input = dirty output, as always.\n\nIt doesn't care about topology as much as geometry based line art, but since it also gives you the ability to feed in textures and shader data, you have more opportunities for things to get funky!",
+    "author": {
+      "id": "3552110605",
+      "name": "aVersionOfReality",
+      "username": "AversionReality",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1601799997774700544/eYTzShqp_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HS3nqi5acAAa47g.png",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HS3nrVZacAEInzn.png",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HS3nrsQaoAAsuOQ.png",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HS3nr-pa8AA96PD.png",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 3,
+      "impression_count": 537,
+      "like_count": 13,
+      "quote_count": 0,
+      "reply_count": 1,
+      "repost_count": 1
+    }
+  },
+  {
+    "id": "2119924543167074554",
+    "url": "https://x.com/JoeyToroArt/status/2119924543167074554",
+    "created_at": "2026-11-09T22:46:12.000Z",
+    "text": "The Trees of Tirisfal Glades #wowforever https://t.co/pY6IacecGh",
+    "author": {
+      "id": "1433166236670730241",
+      "name": "Joey Toro",
+      "username": "JoeyToroArt",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2005433638629056512/NGPaLFV5_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2119924473214513152/vid/avc1/720x1280/aWjw94DWP64jzzjZ.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2119924473214513152/img/DWqkADR7chg1Ujby.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "wowforever"
+    ],
+    "metrics": {
+      "bookmark_count": 164,
+      "impression_count": 8599,
+      "like_count": 354,
+      "quote_count": 2,
+      "reply_count": 3,
+      "repost_count": 14
+    }
+  },
+  {
+    "id": "2119446848243208619",
+    "url": "https://x.com/Saeki_Keiichi/status/2119446848243208619",
+    "created_at": "2026-11-08T15:08:00.000Z",
+    "text": "🦈質問回答しました🦈\n質問ありがとうございます。\nニィロウの花について簡単に動画作成しましたので参考にしてみてください。\n各属性の説明は長くなるので今回は返答しませんが、ネタとしてストックするのでいつか解説するかもしれません。\n\n#mond_Saeki_Keiichi\nhttps://t.co/Ev1FzKtfUL https://t.co/5pIn2ZmgPn",
+    "author": {
+      "id": "1536711588719529984",
+      "name": "佐伯圭一",
+      "username": "Saeki_Keiichi",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2058851934103322624/FVQ2BMt6_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://mond.how/topics/adwwfpelalcr8nc/agrzbvtrenqikr4?lang=ja",
+        "title": "佐伯圭一さんが質問に回答しました | mond",
+        "description": "mondでこの回答を読んでみましょう"
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2119446738364952576/vid/avc1/1190x462/czD2xW6DLbZ6IiQ9.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2119446738364952576/img/wwUlpNamxJs3zsOs.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2119446757713321985/vid/avc1/1190x462/4WgHARKtCKBt4lYH.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2119446757713321985/img/v5fYY94XQo3nLM-L.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2119446784477196289/vid/avc1/1190x462/bjj_PkdBo5-p3etA.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2119446784477196289/img/k2gCSIdVVEJatnfZ.jpg",
+        "alt_text": null
+      },
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2119446810163040256/vid/avc1/1190x462/CQ82gg9SCSCMIXX7.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2119446810163040256/img/m9kyPXeArAmSvhXr.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "mond_Saeki_Keiichi"
+    ],
+    "metrics": {
+      "bookmark_count": 601,
+      "impression_count": 20092,
+      "like_count": 847,
+      "quote_count": 2,
+      "reply_count": 1,
+      "repost_count": 84
+    }
+  },
+  {
+    "id": "2119063643035779325",
+    "url": "https://x.com/TheMirzaBeig/status/2119063643035779325",
+    "created_at": "2026-11-07T13:45:17.000Z",
+    "text": "2D GPU fluid sim -> 2.5D,\n-- vertex height extrusion. https://t.co/2zCM5JHjQ7 https://t.co/SfId4EstmV",
+    "author": {
+      "id": "999116676",
+      "name": "Mirza Beig",
+      "username": "TheMirzaBeig",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1134329522927624193/lrd-NM53_normal.png"
+    },
+    "quoted_post": {
+      "id": "2118996770164187537",
+      "text": "In late 2006, this Nvidia demo required a beefy, discrete desktop GPU. Today it runs on my phone from 2022: a 3D, voxel-volumetric GPU fluid sim. https://t.co/sK4xwBRUQJ https://t.co/Bn4dcvbSeN",
+      "author_name": "Mirza Beig",
+      "author_username": "TheMirzaBeig",
+      "created_at": "2026-11-07T09:19:33.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2119063496876752896/vid/avc1/720x720/IFEY6z6-hB1TmwfL.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2119063496876752896/img/7AJGHInO8Ws97oZz.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 310,
+      "impression_count": 23306,
+      "like_count": 639,
+      "quote_count": 2,
+      "reply_count": 11,
+      "repost_count": 48
+    }
+  },
+  {
+    "id": "2118466660537348367",
+    "url": "https://x.com/AtomioDev/status/2118466660537348367",
+    "created_at": "2026-11-05T22:13:05.000Z",
+    "text": "Interactive Main Menu✨\n#indiegame #gamedev https://t.co/rGDbuPfy1t",
+    "author": {
+      "id": "2078614264617553920",
+      "name": "Atomio Dev",
+      "username": "AtomioDev",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2078776507497857024/RqyAIBOx_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2118466321071439872/vid/avc1/3840x2160/v-lXIy5ki-fai-QF.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2118466321071439872/img/jAVpYbxRgxn8rgFU.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "indiegame",
+      "gamedev"
+    ],
+    "metrics": {
+      "bookmark_count": 380,
+      "impression_count": 34178,
+      "like_count": 1340,
+      "quote_count": 1,
+      "reply_count": 15,
+      "repost_count": 49
+    }
+  },
+  {
+    "id": "2118983803234357424",
+    "url": "https://x.com/TKIWGame/status/2118983803234357424",
+    "created_at": "2026-11-07T08:28:02.000Z",
+    "text": "Here’s a sneak peek at one of the new Kings and his Persona design, coming in the Crowns of Fiction DLC. 👁️\n\n#IndieGames #Strategy #ScreenshotSaturday https://t.co/YWFESZqnCg",
+    "author": {
+      "id": "1792552184334176256",
+      "name": "The King is Watching 👑 Crowns of Legends DLC",
+      "username": "TKIWGame",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2130622417160581120/A_uUEOPd_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HWgkiaRWEAApOS9.png",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HWgkii9XoAA5V_3.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "IndieGames",
+      "Strategy",
+      "ScreenshotSaturday"
+    ],
+    "metrics": {
+      "bookmark_count": 1,
+      "impression_count": 762,
+      "like_count": 24,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 1
+    }
+  },
+  {
+    "id": "2118613356286452119",
+    "url": "https://x.com/ohs_2027/status/2118613356286452119",
+    "created_at": "2026-11-06T07:56:00.000Z",
+    "text": "Ever since I saw this fog in TotK, I wanted it in our game. So we built our own 🚜\n\nGPU 2D fluid sim (Stable Fluids) for the fog + machine interaction, volumetric ray marching for rendering.\n\nStill tuning, but loving how it turned out!😊\n\n#破壊重機グランダート #gamedev https://t.co/eW9rj5xecQ https://t.co/kPfzvITsgs",
+    "author": {
+      "id": "2098730412612976640",
+      "name": "破壊重機 グランダート",
+      "username": "ohs_2027",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2118699683396849664/_5o8BrXJ_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2118020810707189942",
+      "text": "Damn! Look at this movement of the fog!!!👀\n\n#OcarinaofTimeRemake https://t.co/FS505QP7XS",
+      "author_name": null,
+      "author_username": "jeffqchen",
+      "created_at": "2026-11-04T16:41:26.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2118612976123150336/vid/avc1/1280x720/rGqgXD8xXpO9lnvR.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2118612976123150336/img/HUKY8NLtgvtyPpCs.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "破壊重機グランダート",
+      "gamedev"
+    ],
+    "metrics": {
+      "bookmark_count": 317,
+      "impression_count": 24510,
+      "like_count": 557,
+      "quote_count": 3,
+      "reply_count": 11,
+      "repost_count": 49
+    }
+  },
+  {
+    "id": "2118297614072569965",
+    "url": "https://x.com/_UMIN__/status/2118297614072569965",
+    "created_at": "2026-11-05T11:01:21.000Z",
+    "text": "While playing Zelda: OoT, I noticed a few details that really caught my eye, and they're seriously impressive!\n\nI spotted this one completely by chance: when Link walks down stairs, he looks down at his footing so he doesn't trip, and when he walks up stairs, he looks up ahead!\n\nLike in BotW, you can cut the grass, and the way it breaks apart and sends leaves fluttering down is really cool. Even better, when Link swings his weapon and stirs up a gust of wind, the leaves lying on the ground react to it.\n\nMaybe other games already had all of this and I just never noticed. Still, OoT is already so polished overall, and the fact that it also includes tiny details like these is really impressive!",
+    "author": {
+      "id": "1590944084969279489",
+      "name": "UMIN(우민)",
+      "username": "_UMIN__",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1907964290205908992/n7K4rWW8_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2118297344223657985/vid/avc1/1920x1080/_c7ua7dTj63EoNuX.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2118297344223657985/img/V8TDq2GRFCSjUdj_.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1740,
+      "impression_count": 872925,
+      "like_count": 11213,
+      "quote_count": 144,
+      "reply_count": 63,
+      "repost_count": 904
+    }
+  },
+  {
+    "id": "2117697739157041432",
+    "url": "https://x.com/asynkimo/status/2117697739157041432",
+    "created_at": "2026-11-03T19:17:40.000Z",
+    "text": "If you're making a pixel art game with tiled ground, use Wang tiles https://t.co/Be9FuqamNR",
+    "author": {
+      "id": "1488141972707676165",
+      "name": "Kimo",
+      "username": "asynkimo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2019105493784915968/cEGxJ8IQ_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2117683957617586176/vid/avc1/1080x1080/hXwAT2Hpm9QMSi7A.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2117683957617586176/img/_sxmACh_rZ4rE279.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 7549,
+      "impression_count": 543062,
+      "like_count": 11914,
+      "quote_count": 20,
+      "reply_count": 83,
+      "repost_count": 697
+    }
+  },
+  {
+    "id": "2118357759674679339",
+    "url": "https://x.com/heytibo/status/2118357759674679339",
+    "created_at": "2026-11-05T15:00:21.000Z",
+    "text": "[Wild cosmos - devlog] Flexible platforms\n\nWild Cosmos's steam page: https://t.co/2aKZxDVwYN\n\nMusic provided by Chillhop Music\nIan Ewing, Strehlow, Nosmoh - Convertible\nhttps://t.co/eRpm69hZEF\n\n#gamedev #devlog #godotengine #wildcosmos https://t.co/YEGW5gMfiO",
+    "author": {
+      "id": "1162302419612721154",
+      "name": "HeyTibo 🇫🇷",
+      "username": "heytibo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2115479659127222272/v1vw8gMi_normal.png"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://store.steampowered.com/app/3051070/",
+        "title": "Wild Cosmos on Steam",
+        "description": "You crashed into an unknown asteroid belt. Explore this alien world, leap between asteroids and find a way to repair your spaceship."
+      },
+      {
+        "url": "https://chillhop.ffm.to/fall2024.OWE/explore-the-release-website",
+        "title": "Chillhop Essentials Fall 2024",
+        "description": "Cosy Season Approaches!"
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2118357541151293440/vid/avc1/720x1280/OIMfR1JWCzqpgFwi.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2118357541151293440/img/Jguk0LmGtEBd8JoL.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamedev",
+      "devlog",
+      "godotengine",
+      "wildcosmos"
+    ],
+    "metrics": {
+      "bookmark_count": 30,
+      "impression_count": 1942,
+      "like_count": 96,
+      "quote_count": 0,
+      "reply_count": 7,
+      "repost_count": 2
+    }
+  },
+  {
+    "id": "2118129987706654908",
+    "url": "https://x.com/hectorVFX/status/2118129987706654908",
+    "created_at": "2026-11-04T23:55:16.000Z",
+    "text": "La advección de la niebla en tiempo real 😳 https://t.co/6DI6OPX3aH",
+    "author": {
+      "id": "3087472945",
+      "name": "hectorvfx",
+      "username": "hectorVFX",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1141721237867126786/0hwkSPQc_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2118129952956551169/vid/avc1/1080x1920/oK0nAbzoLkBNOdQB.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2118129952956551169/img/hGNa8mgHh_kfaeCA.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 664,
+      "impression_count": 2077289,
+      "like_count": 4580,
+      "quote_count": 126,
+      "reply_count": 76,
+      "repost_count": 368
+    }
+  },
+  {
+    "id": "2117602700078747926",
+    "url": "https://x.com/jettelly/status/2117602700078747926",
+    "created_at": "2026-11-03T13:00:01.000Z",
+    "text": "Hand-placing colliders can be a pain. Collidify generates them automatically for props and full rigs in seconds. 👀\n\nMore: https://t.co/HAPHxOBQKW\n\nInto Unity tools? This might help. ✨\nhttps://t.co/gPPcuZE2vv\n\n#unity3d #indiedev #gamedev https://t.co/hTZAUvglYm",
+    "author": {
+      "id": "1272775166884446209",
+      "name": "Jettelly Inc.",
+      "username": "jettelly",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2097924637816672256/gF8q5ugo_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://www.reddit.com/r/Unity3D/comments/1xlvzaf/i_hated_hand_placing_colliders_so_much_i_spent_9/",
+        "title": "From the Unity3D community on Reddit: I hated hand placing colliders so much I spent 9 months building a tool that does it in seconds",
+        "description": "Explore this post and more from the Unity3D community"
+      },
+      {
+        "url": "https://jettelly.com/bundles/the-unity-dev-bundle",
+        "title": "The Unity Dev Bundle",
+        "description": "Over 1,450 pages of practical content covering shaders, compute shaders, math for graphics, editor tools, and character customization, all bundled at a special price!"
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2117315736225902593/vid/avc1/1920x1080/iGo3rLUEyal2ucL5.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2117315736225902593/img/a38v67bwFcvY_QyQ.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "unity3d",
+      "indiedev",
+      "gamedev"
+    ],
+    "metrics": {
+      "bookmark_count": 10,
+      "impression_count": 1255,
+      "like_count": 22,
+      "quote_count": 0,
+      "reply_count": 0,
+      "repost_count": 3
+    }
+  },
+  {
+    "id": "2117620998115877312",
+    "url": "https://x.com/chompotron/status/2117620998115877312",
+    "created_at": "2026-11-03T14:12:44.000Z",
+    "text": "Exact same amount of frames, completely different feel. Seriously a masterclass https://t.co/OOMJ9IZyCk",
+    "author": {
+      "id": "185921243",
+      "name": "🍊Austin Hardwicke 🍊chompotron.bsky.social",
+      "username": "chompotron",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1471333032913031170/59i3ktd9_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "1143601533352730624",
+      "text": "an animation teacher could do a whole lecture on the differences between these two cycles https://t.co/eZsUkXKgsE",
+      "author_name": "🍊Austin Hardwicke 🍊chompotron.bsky.social",
+      "author_username": "chompotron",
+      "created_at": "2019-06-25T19:27:07.000Z"
+    },
+    "links": [],
+    "media": [],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 3394,
+      "impression_count": 1372150,
+      "like_count": 18936,
+      "quote_count": 9,
+      "reply_count": 50,
+      "repost_count": 364
+    }
+  },
+  {
+    "id": "2116208105474130158",
+    "url": "https://x.com/heytibo/status/2116208105474130158",
+    "created_at": "2026-10-30T16:38:24.000Z",
+    "text": "🐸 Frog Costume\n\nSkin color and suit color are now independent of each other :).\n+ It is now very easy to add costumes.\n\n#godotengine #gamedev #wildcosmos https://t.co/WLWnSSlqI2",
+    "author": {
+      "id": "1162302419612721154",
+      "name": "HeyTibo 🇫🇷",
+      "username": "heytibo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2115479659127222272/v1vw8gMi_normal.png"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2116207918206869504/vid/avc1/720x720/aSziGzzufFZRrVlX.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2116207918206869504/img/XSd_V0pJnA1UMzMC.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "godotengine",
+      "gamedev",
+      "wildcosmos"
+    ],
+    "metrics": {
+      "bookmark_count": 215,
+      "impression_count": 11064,
+      "like_count": 680,
+      "quote_count": 0,
+      "reply_count": 11,
+      "repost_count": 24
+    }
+  },
+  {
+    "id": "2116521970628227167",
+    "url": "https://x.com/heytibo/status/2116521970628227167",
+    "created_at": "2026-10-31T13:25:35.000Z",
+    "text": "Blog post \"Fake 3D Top-Down character in Godot\"\n\nhttps://t.co/5gmP7sWbRq\n\n#godotengine #tutorial https://t.co/BFkoSR9Vr1",
+    "author": {
+      "id": "1162302419612721154",
+      "name": "HeyTibo 🇫🇷",
+      "username": "heytibo",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2115479659127222272/v1vw8gMi_normal.png"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://heytibo.com/blog/fake-3d-top-down-character",
+        "title": "Thibaud Goiffon",
+        "description": "Thibaud's website"
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2116521909424640001/vid/avc1/1280x720/0fSrqMFkM15cJq5P.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2116521909424640001/img/O8ILZrq5FssJODmw.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "godotengine",
+      "tutorial"
+    ],
+    "metrics": {
+      "bookmark_count": 239,
+      "impression_count": 13066,
+      "like_count": 518,
+      "quote_count": 1,
+      "reply_count": 6,
+      "repost_count": 27
+    }
+  },
+  {
+    "id": "2116522516915028254",
+    "url": "https://x.com/LunarResearcher/status/2116522516915028254",
+    "created_at": "2026-10-31T13:27:45.000Z",
+    "text": "This is f*cking insane. Anthropic engineer:\n\n\"You're not supposed to prompt Opus 5.5\n\nYou're supposed to build a system that prompts itself. At Anthropic, 90% of our engineers have already built these systems\"\n\nIn 30 minutes, she walks through exactly how Anthropic builds agents that remember, fix their own mistakes and get sharper with every run.\n\nBetter than any $1000-$2000 agent course I've seen.\n\nWatch it, then read the article below ↓",
+    "author": {
+      "id": "1734057981975642113",
+      "name": "Lunar",
+      "username": "LunarResearcher",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2035680801216475136/FRvLbYgF_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2096570562625655088",
+      "text": "https://t.co/X1bBruM26X",
+      "author_name": "Lunar",
+      "author_username": "LunarResearcher",
+      "created_at": "2026-09-06T12:05:49.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2116518594754322432/vid/avc1/1928x1080/QIN79UoWQcfpoKy7.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2116518594754322432/img/2VXm8VMIKQALkAFs.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 29529,
+      "impression_count": 1669096,
+      "like_count": 8762,
+      "quote_count": 44,
+      "reply_count": 217,
+      "repost_count": 662
+    }
+  },
+  {
+    "id": "2112884354816811056",
+    "url": "https://x.com/SciFiArchives/status/2112884354816811056",
+    "created_at": "2026-10-21T12:31:00.000Z",
+    "text": "Vintage Bang & Olufsen phones. Proof that even the most ordinary technology can become an object of design. https://t.co/NRJ2gI1MUM",
+    "author": {
+      "id": "1614109226560798720",
+      "name": "Sci-Fi Archives",
+      "username": "SciFiArchives",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1965152426131861504/6xOlQTui_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HTusp1nXQAAv7W7.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HTusp1iWUAEoJUt.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HTusp1iW0AAqh1g.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 137,
+      "impression_count": 11974,
+      "like_count": 756,
+      "quote_count": 3,
+      "reply_count": 3,
+      "repost_count": 81
+    }
+  },
+  {
+    "id": "2112354253419192495",
+    "url": "https://x.com/torcado/status/2112354253419192495",
+    "created_at": "2026-10-20T01:24:34.000Z",
+    "text": "✨ MANYMANCER ✨\n\nfind and transmute powerful items\nto survive in the endless dungeon\n\nhttps://t.co/Vga4znEDd9\n\n🥖 #LD60 #LDJAM 🥾 https://t.co/sYpHW7wGZj",
+    "author": {
+      "id": "101966609",
+      "name": "torcado",
+      "username": "torcado",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1216799503103082496/GLnAzHJd_normal.png"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://torcado.itch.io/manymancer",
+        "title": "Manymancer by torcado",
+        "description": "Use your items wisely. Play in your browser"
+      }
+    ],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2112353950745649154/vid/avc1/960x720/1CLT8cvg_kdJaOh5.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2112353950745649154/img/LV4uMPhQKntuR_ZB.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "LD60",
+      "LDJAM"
+    ],
+    "metrics": {
+      "bookmark_count": 8,
+      "impression_count": 1914,
+      "like_count": 61,
+      "quote_count": 0,
+      "reply_count": 2,
+      "repost_count": 8
+    }
+  },
+  {
+    "id": "2112218311543197720",
+    "url": "https://x.com/measure_plan/status/2112218311543197720",
+    "created_at": "2026-10-19T16:24:23.000Z",
+    "text": "attempting drum & bass math equations https://t.co/vwyPCJ3fQ4 https://t.co/slWuGwWYkB",
+    "author": {
+      "id": "934445204010041344",
+      "name": "AA",
+      "username": "measure_plan",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1910027312638070785/yRxWVnD0_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2111517662060642710",
+      "text": "trying to turn math into acid https://t.co/rdVeMlMs29 https://t.co/nb3HRbMszi",
+      "author_name": "AA",
+      "author_username": "measure_plan",
+      "created_at": "2026-10-17T18:00:15.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2112217936274362368/vid/avc1/2560x1850/DiD1PNEZ_uWdJpgC.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2112217936274362368/img/EiQNnMd3QegunUbl.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 729,
+      "impression_count": 67924,
+      "like_count": 2293,
+      "quote_count": 20,
+      "reply_count": 33,
+      "repost_count": 350
+    }
+  },
+  {
+    "id": "2111779366787026962",
+    "url": "https://x.com/0xAIlabs/status/2111779366787026962",
+    "created_at": "2026-10-18T11:20:10.000Z",
+    "text": "It is becoming f*cking dangerous\n\nA 23-year-old dev from China just ran 300 Claude Code agents in parallel and hooked them to a verification layer so none of them could bullshit him\n\nHe opens the live dashboard:\n- 300 agents writing and checking at the same time\n- Every output verified against the source in ~100 ms\n- Three passes over 100 company profiles → zero errors left\n- Everything dumped straight into an Obsidian vault\n\nThe trick is the split: one model does the work, a cheaper one decides if the claim is actually true. The loop doesn’t stop until everything checks out\n\nAn analyst team would bill weeks for this. He got it in one run\n\nSame kind of Second Brain + swarm setup that keeps circulating. Bookmark the full breakdown",
+    "author": {
+      "id": "2079825840733351936",
+      "name": "Lyren_o",
+      "username": "0xAIlabs",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2080049662472433664/vjtXqBfC_normal.jpg"
+    },
+    "quoted_post": {
+      "id": "2078784709253841039",
+      "text": "https://t.co/WRvaPXgqIa",
+      "author_name": null,
+      "author_username": "Bober_smart",
+      "created_at": "2026-07-19T10:11:11.000Z"
+    },
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2111774000225382400/vid/avc1/1290x1598/Sw6xhPwrTmcdpDA8.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2111774000225382400/img/5g0vAxkip_2At_mR.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 24689,
+      "impression_count": 7020563,
+      "like_count": 13356,
+      "quote_count": 308,
+      "reply_count": 692,
+      "repost_count": 1000
+    }
+  },
+  {
+    "id": "2112115634335363577",
+    "url": "https://x.com/jowettbrendan/status/2112115634335363577",
+    "created_at": "2026-10-19T09:36:23.000Z",
+    "text": "GitHub is a GOLDMINE for AI game developers.\n\nI picked 10 powerful open-source repos that make building 3D games with Claude Code and Codex ridiculously easier.\n\nSave these before your next project:\n\n1. Gamedev Agent Skills\n\nGive Claude Code and Codex reusable game-development skills for engines including Godot, Unity, Unreal, and Three.js.\n\nhttps://t.co/WudWTsajr7\n\n2. MCP Unity\n\nConnect your coding agent to Unity. Create scenes, modify objects, assign materials, run tests, and read console errors through prompts.\n\nhttps://t.co/cosCfK56AY\n\n3. Godot MCP\n\nLet your AI assistant create scenes, add nodes, run Godot projects, and inspect debug output while building your game.\n\nhttps://t.co/qXwHTtguqL\n\n4. TripoSR\n\nTurn a single image into a 3D model. Useful for prototyping props and exploring assets before refining them for your game.\n\nhttps://t.co/E9dR1g43n2\n\n5. Drei\n\nReady-made helpers for React Three Fiber: camera controls, environments, skies, shadows, and model loading for browser-based 3D games.\n\nhttps://t.co/eDpvF3mZUm\n\n6. React Three Rapier\n\nAdd physics to React Three Fiber games, including rigid bodies, collision detection, and joints, without writing a physics engine yourself.\n\nhttps://t.co/gkYgrb3cC5\n\n7. Yuka\n\nBuild NPC behavior with steering, pathfinding, perception, and state-driven decisions. Give your characters more to do than stand around.\n\nhttps://t.co/YCw5RHiFiQ\n\n8. Three.quarks\n\nBuild particle effects for Three.js games, from sparks and smoke to magical trails. Includes a visual editor for designing effects.\n\nhttps://t.co/ycVaphWBB4\n\n9. React Postprocessing\n\nGive React Three Fiber scenes a visual upgrade with bloom, depth of field, noise, and vignette effects.\n\nhttps://t.co/DFjsI0swlP\n\n10. Colyseus\n\nBuild multiplayer features with rooms, matchmaking, reconnections, and automatic game-state synchronization between your server and players.\n\nhttps://t.co/UlH13ZuIQJ\n\nWhich one are you using in your next game?",
+    "author": {
+      "id": "915010386868428800",
+      "name": "Brendan Jowett",
+      "username": "jowettbrendan",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2091526985579458560/nBq9eHH4_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [
+      {
+        "url": "https://github.com/gamedev-skills/awesome-gamedev-agent-skills",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/CoderGamester/mcp-unity",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/Coding-Solo/godot-mcp",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/VAST-AI-Research/TripoSR",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/pmndrs/drei",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/pmndrs/react-three-rapier",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/Mugen87/yuka",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/Alchemist0823/three.quarks",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/pmndrs/react-postprocessing",
+        "title": null,
+        "description": null
+      },
+      {
+        "url": "https://github.com/colyseus/colyseus",
+        "title": null,
+        "description": null
+      }
+    ],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HU-9-LwaYAAAR06.png",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HU-9-XUbQAAuNkF.png",
+        "preview_image_url": null,
+        "alt_text": null
+      },
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HU-9-gQboAESYl0.png",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 3641,
+      "impression_count": 97289,
+      "like_count": 1877,
+      "quote_count": 7,
+      "reply_count": 63,
+      "repost_count": 207
+    }
+  },
+  {
+    "id": "2112007503252763000",
+    "url": "https://x.com/denys_moz/status/2112007503252763000",
+    "created_at": "2026-10-19T02:26:42.000Z",
+    "text": "Full Body IK: Procedural\n#gamedev #indiegame #unity https://t.co/3cpwHvqMUr",
+    "author": {
+      "id": "1921066982",
+      "name": "Denys Moz",
+      "username": "denys_moz",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2013304464011071488/BroFXr78_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2112006764937768960/vid/avc1/1852x1118/1AeTWA1a5SCNncjd.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2112006764937768960/img/HZ7VKFKCydQAx1OU.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "gamedev",
+      "indiegame",
+      "unity"
+    ],
+    "metrics": {
+      "bookmark_count": 158,
+      "impression_count": 20173,
+      "like_count": 437,
+      "quote_count": 2,
+      "reply_count": 23,
+      "repost_count": 18
+    }
+  },
+  {
+    "id": "2112144036245221711",
+    "url": "https://x.com/icebakbum/status/2112144036245221711",
+    "created_at": "2026-10-19T11:29:14.000Z",
+    "text": "这是我用Tripo+Blender 生成的3D游戏. https://t.co/hwVIs2tOcQ",
+    "author": {
+      "id": "2715179844",
+      "name": "NoMagic",
+      "username": "icebakbum",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2137051135781535744/bydbrnnV_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2112143778920456192/vid/avc1/2126x1774/e-2uDmiEW61OtSdz.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2112143778920456192/img/IsGgC-UzheKqmQKv.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 69,
+      "impression_count": 6658,
+      "like_count": 120,
+      "quote_count": 0,
+      "reply_count": 15,
+      "repost_count": 1
+    }
+  },
+  {
+    "id": "2112130671015874614",
+    "url": "https://x.com/Stefan_3D_AI/status/2112130671015874614",
+    "created_at": "2026-10-19T10:36:08.000Z",
+    "text": "The cleanest game MVP made with AI I've seen.\n\nAfter the Wind by @afterthewinddev: Ragnarok Online meets Monster Hunter, 5 weeks in Godot. Every asset matches the style. Rare with AI.\n\n38.5B tokens processed in Claude Code, 2.9B in Codex, 112k tool calls, up to 8 agents at once. https://t.co/9YMdLVjXWb",
+    "author": {
+      "id": "1381936011488411648",
+      "name": "Stefan 3D AI",
+      "username": "Stefan_3D_AI",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2128516909494857728/S7iKAsyN_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2112130348800978944/vid/avc1/1280x720/o7KbV6OPXw3E5EcW.mp4",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2112130348800978944/img/FVfV3Qn8_-qvLb2a.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 1143,
+      "impression_count": 104038,
+      "like_count": 1416,
+      "quote_count": 21,
+      "reply_count": 85,
+      "repost_count": 63
+    }
+  },
+  {
+    "id": "2112004280492142886",
+    "url": "https://x.com/its_mirrors/status/2112004280492142886",
+    "created_at": "2026-10-19T02:13:54.000Z",
+    "text": "Getting models to use the smallest texture footprint possible is fun. https://t.co/pm98MS4aiV",
+    "author": {
+      "id": "1943153903916195843",
+      "name": "Mirror",
+      "username": "its_mirrors",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/2048197865139511296/2Pi2iPF0_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "video",
+        "url": "https://video.twimg.com/amplify_video/2112003646468562944/vid/avc1/720x720/vDANYlMEOrYExdb_.mp4?tag=14",
+        "preview_image_url": "https://pbs.twimg.com/amplify_video_thumb/2112003646468562944/img/58MCUP3LdHTiM1C6.jpg",
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 2406,
+      "impression_count": 497958,
+      "like_count": 17806,
+      "quote_count": 23,
+      "reply_count": 141,
+      "repost_count": 740
+    }
+  },
+  {
+    "id": "2111707752816890197",
+    "url": "https://x.com/rare_jpg/status/2111707752816890197",
+    "created_at": "2026-10-18T06:35:36.000Z",
+    "text": "https://t.co/PAmOvKKhIQ",
+    "author": {
+      "id": "3140679366",
+      "name": "rare.jpg",
+      "username": "rare_jpg",
+      "profile_image_url": "https://pbs.twimg.com/profile_images/1854365475003920384/mbml_UNx_normal.jpg"
+    },
+    "quoted_post": null,
+    "links": [],
+    "media": [
+      {
+        "type": "photo",
+        "url": "https://pbs.twimg.com/media/HU5LApMaoAAie_V.jpg",
+        "preview_image_url": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "metrics": {
+      "bookmark_count": 856,
+      "impression_count": 46346,
+      "like_count": 3545,
+      "quote_count": 17,
+      "reply_count": 5,
+      "repost_count": 359
+    }
+  }
+]

@@ -1,0 +1,150 @@
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dist = path.join(root, "dist");
+const BASE = "/Bookmark-search/";
+const PORT = 4179;
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".bin": "application/octet-stream",
+  ".wasm": "application/wasm",
+};
+
+function startServer() {
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
+      if (!url.pathname.startsWith(BASE)) {
+        res.writeHead(302, { Location: BASE });
+        res.end();
+        return;
+      }
+      let rel = decodeURIComponent(url.pathname.slice(BASE.length));
+      if (!rel || rel.endsWith("/")) rel += "index.html";
+      const file = path.normalize(path.join(dist, rel));
+      if (!file.startsWith(dist)) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      const info = await stat(file);
+      if (!info.isFile()) throw new Error("not a file");
+      const body = await readFile(file);
+      res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
+      res.end(body);
+    } catch {
+      res.writeHead(404);
+      res.end("Not found");
+    }
+  });
+  return new Promise((resolve) => {
+    server.listen(PORT, "127.0.0.1", () => resolve(server));
+  });
+}
+
+async function main() {
+  const server = await startServer();
+  const browser = await chromium.launch({
+    executablePath: "/usr/bin/google-chrome",
+    args: ["--no-sandbox", "--disable-gpu"],
+  });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(`console: ${msg.text()}`);
+  });
+  page.on("requestfailed", (request) => {
+    const url = request.url();
+    if (url.startsWith(`http://127.0.0.1:${PORT}`)) {
+      errors.push(`requestfailed: ${url} ${request.failure()?.errorText || ""}`);
+    }
+  });
+
+  await page.goto(`http://127.0.0.1:${PORT}${BASE}`, { waitUntil: "networkidle" });
+  await page.waitForSelector(".card");
+  const initialCount = await page.locator(".card").count();
+  if (initialCount !== 99) throw new Error(`Expected 99 cards, found ${initialCount}`);
+
+  await page.fill("#search-input", "OpenCV");
+  await page.waitForTimeout(250);
+  const keywordCount = await page.locator(".card").count();
+  if (keywordCount < 1) throw new Error("Keyword search returned no cards");
+  const firstKeyword = await page.locator(".card").first().getAttribute("data-id");
+  if (firstKeyword !== "2137065298943766818") {
+    throw new Error(`Keyword OpenCV should rank Korean post first, got ${firstKeyword}`);
+  }
+
+  await page.click("#search-clear");
+  await page.waitForTimeout(150);
+  await page.click('button.chip:has-text("Video")');
+  const videoCount = await page.locator(".card").count();
+  if (videoCount < 1 || videoCount >= 99) throw new Error(`Unexpected video filter count ${videoCount}`);
+  await page.click('button.chip:has-text("All")');
+
+  await page.fill("#search-input", "pet grooming dynamic fur");
+  await page.waitForFunction(
+    () => document.getElementById("model-pill")?.textContent?.includes("Semantic ready"),
+    null,
+    { timeout: 180000 },
+  );
+  await page.waitForFunction(
+    () => document.querySelector(".card")?.getAttribute("data-id") === "2136403949225672767",
+    null,
+    { timeout: 30000 },
+  );
+
+  await page.fill("#search-input", "Blender manga character expressions");
+  await page.waitForFunction(
+    () => document.querySelector(".card")?.getAttribute("data-id") === "2137029997928018030",
+    null,
+    { timeout: 30000 },
+  );
+
+  await page.fill("#search-input", "OpenCV heatmap 3D model");
+  await page.waitForFunction(
+    () => document.querySelector(".card")?.getAttribute("data-id") === "2137065298943766818",
+    null,
+    { timeout: 30000 },
+  );
+  const semanticFirst = await page.locator(".card").first().getAttribute("data-id");
+  if (semanticFirst !== "2137065298943766818") {
+    throw new Error(`Semantic query should rank OpenCV post first, got ${semanticFirst}`);
+  }
+
+  const openHref = await page.locator(".card").first().locator("a.open-x").getAttribute("href");
+  if (!openHref?.includes("x.com")) throw new Error("Missing Open on X link");
+
+  if (errors.length) {
+    throw new Error(`Browser console errors:\n${errors.join("\n")}`);
+  }
+
+  console.log("Browser verification passed at 390x844");
+  console.log(`cards=${initialCount} keywordHits=${keywordCount} video=${videoCount}`);
+  await browser.close();
+  server.close();
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
