@@ -7,7 +7,9 @@ const DIMS = 384;
 const VISUAL_DIMS = 512;
 const PAGE_SIZE = 40;
 const THEME_KEY = "bookmark-search-theme";
+const VIEW_KEY = "bookmark-search-view";
 const blobUrls = [];
+let mediaObserver = null;
 
 const state = {
   bookmarks: [],
@@ -30,6 +32,7 @@ const state = {
   nextId: 1,
   visibleCount: PAGE_SIZE,
   ranked: [],
+  view: "list",
 };
 
 const els = {
@@ -43,6 +46,8 @@ const els = {
   theme: document.getElementById("theme-toggle"),
   form: document.getElementById("search-form"),
   more: document.getElementById("load-more"),
+  viewList: document.getElementById("view-list"),
+  viewGrid: document.getElementById("view-grid"),
 };
 
 const FILTERS = [
@@ -72,6 +77,21 @@ function applyTheme(theme) {
 function initTheme() {
   const saved = localStorage.getItem(THEME_KEY);
   applyTheme(saved === "light" ? "light" : "dark");
+}
+
+function applyView(view) {
+  state.view = view === "grid" ? "grid" : "list";
+  localStorage.setItem(VIEW_KEY, state.view);
+  els.results.classList.toggle("grid", state.view === "grid");
+  els.viewList.setAttribute("aria-pressed", state.view === "list" ? "true" : "false");
+  els.viewGrid.setAttribute("aria-pressed", state.view === "grid" ? "true" : "false");
+  for (const open of els.results.querySelectorAll(".open-x")) {
+    open.textContent = state.view === "grid" ? "Open" : open.dataset.label || "Open on X";
+  }
+}
+
+function initView() {
+  applyView(localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list");
 }
 
 function formatDate(iso) {
@@ -179,17 +199,21 @@ function renderPlayableMedia(bookmark, media) {
   itemEl.className = "media-item playable";
   const video = document.createElement("video");
   video.poster = media.preview_image_url || "";
+  video.muted = true;
+  video.defaultMuted = true;
   video.playsInline = true;
+  video.autoplay = true;
+  video.loop = true;
+  video.controls = media.type !== "animated_gif";
+  video.setAttribute("muted", "");
   video.setAttribute("playsinline", "");
+  video.setAttribute("autoplay", "");
+  video.setAttribute("loop", "");
   video.setAttribute("referrerpolicy", "no-referrer");
   video.preload = "none";
   video.dataset.src = media.url;
+  video.dataset.kind = media.type;
   video.setAttribute("aria-label", media.alt_text || (media.type === "animated_gif" ? "Animated GIF" : "Video"));
-  if (media.type === "animated_gif") {
-    video.loop = true;
-    video.muted = true;
-    video.defaultMuted = true;
-  }
 
   const fallback = () => {
     itemEl.replaceWith(renderPosterFallback(bookmark, media));
@@ -200,43 +224,53 @@ function renderPlayableMedia(bookmark, media) {
 
   itemEl.append(video);
 
-  const overlay = document.createElement("button");
-  overlay.type = "button";
-  overlay.className = media.type === "animated_gif" ? "gif-toggle" : "video-toggle";
-  overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Play GIF" : "Play video");
-  overlay.textContent = "Play";
-  overlay.addEventListener("click", async () => {
-    try {
-      if (video.paused) {
-        overlay.textContent = "Loading…";
-        await attachVideoSource(video);
-        await video.play();
-        overlay.textContent = "Pause";
-        overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Pause GIF" : "Pause video");
-        itemEl.classList.add("playing");
-        if (media.type !== "animated_gif") {
-          video.controls = true;
-          overlay.hidden = true;
-        }
-      } else {
-        video.pause();
-        overlay.hidden = false;
-        overlay.textContent = "Play";
-        overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Play GIF" : "Play video");
-        itemEl.classList.remove("playing");
-      }
-    } catch {
-      fallback();
-    }
-  });
-  itemEl.append(overlay);
-  if (media.type !== "animated_gif") video.controls = false;
-
   const badge = document.createElement("span");
   badge.className = "media-badge";
   badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
   itemEl.append(badge);
   return itemEl;
+}
+
+function videoIsVisible(video) {
+  const rect = video.getBoundingClientRect();
+  return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+}
+
+async function playVisibleVideo(video) {
+  const itemEl = video.closest(".media-item");
+  try {
+    await attachVideoSource(video);
+    if (!video.isConnected || !videoIsVisible(video)) return;
+    await video.play().catch(() => {});
+  } catch {
+    if (!itemEl?.isConnected) return;
+    const card = video.closest(".card");
+    itemEl.replaceWith(
+      renderPosterFallback(
+        { url: card?.querySelector(".open-x")?.href || video.dataset.src },
+        {
+          type: video.dataset.kind,
+          url: video.dataset.src,
+          preview_image_url: video.getAttribute("poster"),
+        },
+      ),
+    );
+  }
+}
+
+function observePlayableMedia() {
+  if (mediaObserver) mediaObserver.disconnect();
+  mediaObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const video = entry.target;
+        if (entry.isIntersecting) playVisibleVideo(video);
+        else video.pause();
+      }
+    },
+    { root: null, rootMargin: "48px 0px", threshold: 0.2 },
+  );
+  for (const video of els.results.querySelectorAll("video")) mediaObserver.observe(video);
 }
 
 function matchesFilters(doc) {
@@ -499,6 +533,7 @@ function renderCard(item) {
   open.target = "_blank";
   open.rel = "noopener noreferrer";
   open.textContent = "Open on X";
+  open.dataset.label = "Open on X";
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = "copy-link";
@@ -531,6 +566,8 @@ function renderResults() {
   const frag = document.createDocumentFragment();
   for (const item of visible) frag.append(renderCard(item));
   els.results.append(frag);
+  observePlayableMedia();
+  applyView(state.view);
   els.empty.hidden = state.ranked.length > 0;
   els.more.hidden = visible.length >= state.ranked.length;
   const total = state.bookmarks.length;
@@ -681,7 +718,10 @@ function registerWorker() {
 
 async function main() {
   initTheme();
+  initView();
   renderFilters();
+  els.viewList.addEventListener("click", () => applyView("list"));
+  els.viewGrid.addEventListener("click", () => applyView("grid"));
   els.theme.addEventListener("click", () => {
     applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
   });
