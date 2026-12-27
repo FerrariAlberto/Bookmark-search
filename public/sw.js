@@ -1,4 +1,4 @@
-const CACHE = "bookmark-search-v2";
+const CACHE = "bookmark-search-v3";
 const BASE = new URL("./", self.location).pathname;
 
 const PRECACHE = [

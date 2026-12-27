@@ -37,12 +37,88 @@ const QUERY_ALIASES = {
   flame: ["炎", "火焰"],
 };
 
+const SYNONYM_GROUPS = [
+  [
+    "rigging", "rig", "rigs", "rigged", "bone", "bones", "armature", "skeleton", "skinning",
+    "weight", "weights", "weight paint", "weight painting", "deformation", "deform", "pose driver",
+    "corrective", "rbf", "blendshape", "blendshapes", "shape key", "shape keys", "ik", "fk",
+    "リグ", "ボーン", "ウェイト", "スキニング", "绑定", "骨骼", "权重", "리깅",
+  ],
+  [
+    "topology", "wireframe", "retopo", "retopology", "edge flow", "edge loop", "edge loops",
+    "quad", "quads", "quad mesh", "mesh", "poly", "polygon", "subdiv", "subdivision",
+    "トポロジー", "ワイヤーフレーム", "メッシュ", "拓扑", "布线", "토폴로지",
+  ],
+  [
+    "deformation", "deform", "deformed", "squash", "stretch", "corrective", "shoulder", "elbow",
+    "joint", "pose", "blendshape", "shape key", "weight", "skinning", "body deformation",
+    "joint deformation", "shoulder deformation", "変形", "シェイプキー", "变形",
+  ],
+  [
+    "anime", "cel", "cel shaded", "cel shading", "toon", "toon shader", "npr", "stylized",
+    "manga", "chibi", "vroid", "mmd", "2d", "アニメ", "セルルック", "トゥーン", "二次元", "卡通",
+    "anime character", "anime body",
+  ],
+  [
+    "fire", "flame", "flames", "ember", "embers", "burn", "burning", "blaze", "torch", "campfire",
+    "explosion", "sparks", "lava", "smoke", "pyro", "炎", "火", "火焰",
+  ],
+  [
+    "water", "liquid", "fluid", "ocean", "sea", "wave", "waves", "ripple", "splash", "rain",
+    "waterfall", "foam", "caustics", "水", "液体", "水面",
+  ],
+  [
+    "shader", "material", "glsl", "hlsl", "wgsl", "node", "shader graph", "vfx", "post process",
+    "sdf", "raymarching", "シェーダー", "マテリアル", "着色器",
+  ],
+];
+
+const EXPAND_FROM = new Set([
+  "rigging", "rig", "rigs", "rigged", "bone", "bones", "armature", "skeleton", "skinning",
+  "blendshape", "blendshapes", "rbf", "ik", "fk",
+  "topology", "wireframe", "retopo", "retopology", "quad", "quads", "subdiv", "subdivision",
+  "deformation", "deform", "deformed", "squash", "stretch", "corrective",
+  "anime", "cel", "toon", "npr", "chibi", "vroid", "mmd",
+  "fire", "flame", "flames", "ember", "embers", "blaze", "pyro",
+  "water", "liquid", "fluid", "ocean", "caustics",
+  "shader", "shaders", "glsl", "hlsl", "wgsl", "sdf", "raymarching",
+  "リグ", "ボーン", "ウェイト", "スキニング", "绑定", "骨骼", "权重", "리깅",
+  "トポロジー", "ワイヤーフレーム", "拓扑", "布线", "토폴로지",
+  "変形", "シェイプキー", "变形",
+  "アニメ", "セルルック", "トゥーン", "二次元", "卡通",
+  "炎", "火", "火焰", "水", "液体", "水面",
+  "シェーダー", "マテリアル", "着色器",
+]);
+
+const SYNONYM_LOOKUP = new Map();
+for (const group of SYNONYM_GROUPS) {
+  const tokens = [...new Set(group.flatMap((item) => tokenize(item)))];
+  for (const token of tokens) {
+    if (!EXPAND_FROM.has(token)) continue;
+    const existing = SYNONYM_LOOKUP.get(token) || [];
+    SYNONYM_LOOKUP.set(token, [...new Set([...existing, ...tokens])]);
+  }
+}
+
+export function splitConcepts(query) {
+  const raw = (query || "").trim();
+  if (!raw) return [];
+  const parts = raw
+    .split(/\s*(?:,|;|\band\b)\s*/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return (parts.length ? parts : [raw]).slice(0, 4);
+}
+
 export function expandQueryTokens(query) {
   const tokens = tokenize(query);
   const extra = [];
   for (const token of new Set(tokens)) {
     for (const alias of QUERY_ALIASES[token] || []) {
       extra.push(...tokenize(alias));
+    }
+    for (const alias of SYNONYM_LOOKUP.get(token) || []) {
+      extra.push(alias);
     }
   }
   return [...tokens, ...extra];

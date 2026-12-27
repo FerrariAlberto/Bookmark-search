@@ -18,6 +18,7 @@ import {
   MODEL_ID,
   VISUAL_DIMS,
   VISUAL_MODEL_ID,
+  VLM_MODEL_ID,
   bookmarkSearchText,
   chunkText,
   detectLanguage,
@@ -25,8 +26,10 @@ import {
   l2Normalize,
   meanPool,
   mediaFlags,
-  mediaPreviewUrl,
+  mediaSampleKey,
 } from "./shared.mjs";
+import { sampleBookmarkMedia } from "./media-sample.mjs";
+import { captionImage, loadVlm, mergeOcr, ocrImage, synthesizeCaption } from "./vlm.mjs";
 import { VISUAL_VOCAB, visualPrompt } from "./visual-vocab.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -87,9 +90,9 @@ async function readJson(file, fallback) {
 
 async function loadCache() {
   const local = await readJson(path.join(indexCacheDir, "manifest.json"), null);
-  if (local?.entries) return local;
+  if (local?.entries && local.version === INDEX_VERSION) return local;
   const committed = await readJson(path.join(committedCacheDir, "manifest.json"), null);
-  if (committed?.entries) {
+  if (committed?.entries && committed.version === INDEX_VERSION) {
     await mkdir(indexCacheDir, { recursive: true });
     await writeFile(path.join(indexCacheDir, "manifest.json"), `${JSON.stringify(committed)}\n`);
     try {
@@ -100,10 +103,10 @@ async function loadCache() {
     } catch {}
     return committed;
   }
-  return { version: 1, entries: {} };
+  return { version: INDEX_VERSION, entries: {} };
 }
 
-function bufferToMatrix(buffer, dims) {
+function bufferToMatrix(buffer) {
   if (!buffer?.length) return new Float32Array(0);
   return new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4);
 }
@@ -118,47 +121,6 @@ async function loadBin(dir, name) {
       return Buffer.alloc(0);
     }
   }
-}
-
-async function mapPool(items, concurrency, worker) {
-  const results = new Array(items.length);
-  let next = 0;
-  async function run() {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await worker(items[index], index);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, run));
-  return results;
-}
-
-async function downloadImage(url) {
-  let lastError = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    try {
-      const response = await fetch(url, {
-        signal: controller.signal,
-        headers: { "User-Agent": "BookmarkSearchIndexer/1.0" },
-      });
-      if (!response.ok) {
-        lastError = new Error(`HTTP ${response.status}`);
-        if (response.status === 404 || response.status === 410) break;
-        continue;
-      }
-      const blob = await response.blob();
-      if (!blob.size) throw new Error("empty image");
-      return blob;
-    } catch (error) {
-      lastError = error;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw lastError || new Error("download failed");
 }
 
 function pickVisualTags(scores) {
@@ -183,6 +145,10 @@ async function embedClipText(tokenizer, textModel, texts) {
   return vectors;
 }
 
+function poolVectors(vectors) {
+  return meanPool(vectors);
+}
+
 async function main() {
   const started = Date.now();
   const sourceBuffer = await readFile(sourcePath);
@@ -203,47 +169,55 @@ async function main() {
   const cache = await loadCache();
   const textCacheBuf = await loadBin(indexCacheDir, "text.bin");
   const visualCacheBuf = await loadBin(indexCacheDir, "visual.bin");
-  const textCache = bufferToMatrix(textCacheBuf, EMBEDDING_DIMS);
-  const visualCache = bufferToMatrix(visualCacheBuf, VISUAL_DIMS);
+  const textCache = bufferToMatrix(textCacheBuf);
+  const visualCache = bufferToMatrix(visualCacheBuf);
 
   const mediaJobs = [];
   let mediaCandidates = 0;
   let visualHits = 0;
   let visualMisses = 0;
   for (const bookmark of bookmarks) {
-    const preview = mediaPreviewUrl(bookmark);
-    if (!preview) continue;
+    if (!bookmark.media?.length) continue;
     mediaCandidates += 1;
-    const mediaHash = sha256(preview);
+    const mediaHash = sha256(`${INDEX_VERSION}:${mediaSampleKey(bookmark)}`);
     const cached = cache.entries[bookmark.id];
-    if (cached?.mediaHash === mediaHash && Number.isInteger(cached.visualIndex) && cached.visualOk) {
-      visualHits += 1;
-    } else {
+    const reusable =
+      cached?.mediaHash === mediaHash &&
+      cached.visualOk &&
+      Number.isInteger(cached.visualIndex) &&
+      typeof cached.visualCaption === "string" &&
+      typeof cached.visualOcr === "string";
+    if (reusable) visualHits += 1;
+    else {
       visualMisses += 1;
-      mediaJobs.push({ bookmark, preview, mediaHash });
+      mediaJobs.push({ bookmark, mediaHash });
     }
   }
+
+  const partialPath = path.join(indexCacheDir, "visual-partial.json");
+  const partial = await readJson(partialPath, { version: INDEX_VERSION, entries: {} });
+  const visualUpdates = new Map();
+  if (partial?.version === INDEX_VERSION && partial.entries) {
+    for (const job of mediaJobs) {
+      const saved = partial.entries[job.bookmark.id];
+      if (saved?.mediaHash === job.mediaHash && typeof saved.visualCaption === "string") {
+        visualUpdates.set(job.bookmark.id, {
+          ...saved,
+          visual: saved.visual ? Float32Array.from(saved.visual) : null,
+        });
+      }
+    }
+  }
+  const remainingJobs = mediaJobs.filter((job) => !visualUpdates.has(job.bookmark.id));
+  visualMisses = remainingJobs.length;
+  visualHits += mediaJobs.length - remainingJobs.length;
 
   console.log(`Media candidates: ${mediaCandidates}; visual cache hits: ${visualHits}; to process: ${visualMisses}`);
 
-  const downloaded = await mapPool(mediaJobs, 10, async (job) => {
-    try {
-      const blob = await downloadImage(job.preview);
-      return { ...job, blob, ok: true };
-    } catch (error) {
-      return { ...job, ok: false, error: error?.message || String(error) };
-    }
-  });
+  let captioned = 0;
+  let multiFrame = 0;
 
-  const visualUpdates = new Map();
-  let mediaOk = 0;
-  let mediaFail = 0;
-  for (const bookmark of bookmarks) {
-    const cached = cache.entries[bookmark.id];
-    if (cached?.visualOk) mediaOk += 1;
-  }
-
-  if (visualMisses > 0) {
+  if (remainingJobs.length > 0) {
     console.log(`Loading ${VISUAL_MODEL_ID} (${MODEL_DTYPE})…`);
     const processor = await AutoProcessor.from_pretrained(VISUAL_MODEL_ID);
     const vision = await CLIPVisionModelWithProjection.from_pretrained(VISUAL_MODEL_ID, { dtype: MODEL_DTYPE });
@@ -254,64 +228,112 @@ async function main() {
       textModel,
       VISUAL_VOCAB.map((label) => visualPrompt(label)),
     );
+    console.log(`Loading ${VLM_MODEL_ID}…`);
+    await loadVlm();
 
+    const visualStarted = Date.now();
     let processed = 0;
-    for (const item of downloaded) {
+    for (const job of remainingJobs) {
       processed += 1;
-      if (!item.ok) {
-        mediaFail += 1;
-        visualUpdates.set(item.bookmark.id, {
-          mediaHash: item.mediaHash,
-          visualOk: false,
-          visualTags: [],
-          visual: null,
-        });
-        continue;
-      }
+      let frames = [];
       try {
-        const image = await RawImage.fromBlob(item.blob);
-        const inputs = await processor(image);
-        const { image_embeds } = await vision(inputs);
-        const visual = l2Normalize(Float32Array.from(image_embeds.data));
-        if (visual.length !== VISUAL_DIMS) throw new Error(`bad visual dims ${visual.length}`);
-        const scores = vocabVectors.map((vocab) => {
-          let dot = 0;
-          for (let i = 0; i < VISUAL_DIMS; i += 1) dot += visual[i] * vocab[i];
-          return dot;
-        });
-        visualUpdates.set(item.bookmark.id, {
-          mediaHash: item.mediaHash,
-          visualOk: true,
-          visualTags: pickVisualTags(scores),
-          visual,
-        });
-        mediaOk += 1;
-      } catch (error) {
-        mediaFail += 1;
-        visualUpdates.set(item.bookmark.id, {
-          mediaHash: item.mediaHash,
+        frames = await sampleBookmarkMedia(job.bookmark);
+      } catch {
+        frames = [];
+      }
+      if (!frames.length) {
+        visualUpdates.set(job.bookmark.id, {
+          mediaHash: job.mediaHash,
           visualOk: false,
           visualTags: [],
+          visualCaption: "",
+          visualOcr: "",
+          frameCount: 0,
           visual: null,
         });
+      } else {
+        try {
+          const frameVectors = [];
+          const frameScores = [];
+          const captions = [];
+          const ocrs = [];
+          for (const frame of frames) {
+            const image = await RawImage.fromBlob(new Blob([frame.bytes]));
+            const inputs = await processor(image);
+            const { image_embeds } = await vision(inputs);
+            const visual = l2Normalize(Float32Array.from(image_embeds.data));
+            if (visual.length !== VISUAL_DIMS) throw new Error(`bad visual dims ${visual.length}`);
+            frameVectors.push(visual);
+            frameScores.push(
+              vocabVectors.map((vocab) => {
+                let dot = 0;
+                for (let i = 0; i < VISUAL_DIMS; i += 1) dot += visual[i] * vocab[i];
+                return dot;
+              }),
+            );
+            captions.push(await captionImage(frame.bytes));
+            ocrs.push(await ocrImage(frame.bytes));
+          }
+          const pooledScores = VISUAL_VOCAB.map((_, vocabIndex) =>
+            Math.max(...frameScores.map((scores) => scores[vocabIndex])),
+          );
+          const visualTags = pickVisualTags(pooledScores);
+          const visualCaption = synthesizeCaption(captions, visualTags);
+          const visualOcr = mergeOcr(ocrs);
+          if (visualCaption) captioned += 1;
+          if (frames.length > 1) multiFrame += 1;
+          visualUpdates.set(job.bookmark.id, {
+            mediaHash: job.mediaHash,
+            visualOk: true,
+            visualTags,
+            visualCaption,
+            visualOcr,
+            frameCount: frames.length,
+            visual: poolVectors(frameVectors),
+          });
+        } catch (error) {
+          visualUpdates.set(job.bookmark.id, {
+            mediaHash: job.mediaHash,
+            visualOk: false,
+            visualTags: [],
+            visualCaption: "",
+            visualOcr: "",
+            frameCount: 0,
+            visual: null,
+          });
+        }
       }
-      if (processed % 25 === 0 || processed === downloaded.length) {
-        console.log(`Visual indexed ${processed}/${downloaded.length}`);
+      if (processed % 5 === 0 || processed === remainingJobs.length) {
+        const elapsed = ((Date.now() - visualStarted) / 1000).toFixed(1);
+        console.log(`Visual indexed ${processed}/${remainingJobs.length} elapsedSec=${elapsed}`);
+        const serializable = {};
+        for (const [id, entry] of visualUpdates) {
+          serializable[id] = {
+            ...entry,
+            visual: entry.visual ? Array.from(entry.visual) : null,
+          };
+        }
+        await mkdir(indexCacheDir, { recursive: true });
+        await writeFile(partialPath, `${JSON.stringify({ version: INDEX_VERSION, entries: serializable })}\n`);
       }
     }
   }
 
-  // Recount media success from cache + updates
-  mediaOk = 0;
-  mediaFail = 0;
+  let mediaOk = 0;
+  let mediaFail = 0;
+  let captionCount = 0;
+  let multiFrameCount = 0;
   for (const bookmark of bookmarks) {
-    const preview = mediaPreviewUrl(bookmark);
-    if (!preview) continue;
+    if (!bookmark.media?.length) continue;
     const update = visualUpdates.get(bookmark.id);
     const cached = cache.entries[bookmark.id];
     const ok = update ? update.visualOk : Boolean(cached?.visualOk);
     if (ok) mediaOk += 1;
     else mediaFail += 1;
+    const caption = update ? update.visualCaption : cached?.visualCaption || "";
+    const frames = update ? update.frameCount : cached?.frameCount || 0;
+    if (caption) captionCount += 1;
+    if (frames > 1) multiFrameCount += 1;
   }
 
   const textJobs = [];
@@ -320,11 +342,17 @@ async function main() {
     const update = visualUpdates.get(bookmark.id);
     const cached = cache.entries[bookmark.id];
     const visualTags = update ? update.visualTags : cached?.visualTags || [];
-    const searchBookmark = { ...bookmark, visual_tags: visualTags };
+    const visualCaption = update ? update.visualCaption : cached?.visualCaption || "";
+    const visualOcr = update ? update.visualOcr : cached?.visualOcr || "";
+    const searchBookmark = {
+      ...bookmark,
+      visual_tags: visualTags,
+      visual_caption: visualCaption,
+      visual_ocr: visualOcr,
+    };
     const searchText = bookmarkSearchText(searchBookmark);
     const textHash = sha256(searchText);
-    const preview = mediaPreviewUrl(bookmark);
-    const mediaHash = preview ? sha256(preview) : "";
+    const mediaHash = bookmark.media?.length ? sha256(`${INDEX_VERSION}:${mediaSampleKey(bookmark)}`) : "";
     const reuseText =
       cached?.textHash === textHash &&
       Number.isInteger(cached.textIndex) &&
@@ -332,7 +360,18 @@ async function main() {
       (cached.textIndex + 1) * EMBEDDING_DIMS <= textCache.length;
     if (reuseText) textHits += 1;
     else textJobs.push(bookmark.id);
-    return { bookmark, visualTags, searchText, textHash, mediaHash, reuseText, cached, update };
+    return {
+      bookmark,
+      visualTags,
+      visualCaption,
+      visualOcr,
+      searchText,
+      textHash,
+      mediaHash,
+      reuseText,
+      cached,
+      update,
+    };
   });
 
   console.log(`Text cache hits: ${textHits}; to embed: ${textJobs.length}`);
@@ -346,7 +385,13 @@ async function main() {
   const docs = [];
   const textMatrix = new Float32Array(bookmarks.length * EMBEDDING_DIMS);
   const visualRows = [];
-  const nextCache = { version: 1, model: MODEL_ID, visualModel: VISUAL_MODEL_ID, entries: {} };
+  const nextCache = {
+    version: INDEX_VERSION,
+    model: MODEL_ID,
+    visualModel: VISUAL_MODEL_ID,
+    vlmModel: VLM_MODEL_ID,
+    entries: {},
+  };
 
   for (let i = 0; i < prepared.length; i += 1) {
     const item = prepared[i];
@@ -383,6 +428,8 @@ async function main() {
       topics: detectTopics(item.searchText),
       searchText: item.searchText,
       visualTags: item.visualTags,
+      visualCaption: item.visualCaption,
+      visualOcr: item.visualOcr,
       visualIndex,
       ...flags,
     });
@@ -394,6 +441,9 @@ async function main() {
       visualIndex,
       visualOk,
       visualTags: item.visualTags,
+      visualCaption: item.visualCaption,
+      visualOcr: item.visualOcr,
+      frameCount: item.update ? item.update.frameCount : item.cached?.frameCount || 0,
     };
 
     if ((i + 1) % 50 === 0 || i === prepared.length - 1) {
@@ -418,6 +468,7 @@ async function main() {
     version: INDEX_VERSION,
     model: MODEL_ID,
     visualModel: VISUAL_MODEL_ID,
+    vlmModel: VLM_MODEL_ID,
     dtype: MODEL_DTYPE,
     dims: EMBEDDING_DIMS,
     visualDims: VISUAL_DIMS,
@@ -430,6 +481,8 @@ async function main() {
     mediaOk,
     mediaFail,
     visualCount: visualRows.length,
+    captionCount,
+    multiFrameCount,
     sourceSha256: sha256(sourceBuffer),
     embeddingsSha256: sha256(embeddingsBuffer),
     visualSha256: sha256(visualBuffer),
@@ -448,6 +501,7 @@ async function main() {
   const elapsed = ((Date.now() - started) / 1000).toFixed(2);
   console.log(`Wrote index for ${bookmarks.length} bookmarks`);
   console.log(`mediaOk=${mediaOk} mediaFail=${mediaFail} visualCount=${visualRows.length}`);
+  console.log(`captionCount=${captionCount} multiFrameCount=${multiFrameCount} newlyCaptioned=${captioned} newlyMultiFrame=${multiFrame}`);
   console.log(`textHits=${textHits} visualHits=${visualHits} elapsedSec=${elapsed}`);
   console.log(`sourceSha256=${index.sourceSha256}`);
 }

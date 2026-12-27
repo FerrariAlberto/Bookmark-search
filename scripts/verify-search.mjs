@@ -18,7 +18,7 @@ import {
   meanPool,
 } from "./shared.mjs";
 import { keepResult, scoreDocuments } from "../src/rank.js";
-import { buildBm25 } from "../src/tokenize.js";
+import { buildBm25, splitConcepts } from "../src/tokenize.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 env.cacheDir = path.join(root, ".cache", "huggingface");
@@ -85,6 +85,12 @@ async function main() {
   assert(embeddings.length === 1185 * EMBEDDING_DIMS, `Embedding buffer length ${embeddings.length}`);
   assert(visual.length === index.visualCount * VISUAL_DIMS, `Visual buffer length ${visual.length}`);
   assert(index.mediaOk + index.mediaFail === index.mediaCandidates, "Media success/fail counts do not add up");
+  assert(index.vlmModel === "onnx-community/Florence-2-base-ft", `Unexpected VLM ${index.vlmModel}`);
+  assert(index.captionCount > 0, "Expected visual captions in the index");
+  const captionedDocs = index.docs.filter((doc) => doc.visualCaption);
+  assert(captionedDocs.length === index.captionCount, "captionCount does not match docs");
+  const multiFrameDocs = index.docs.filter((doc) => (doc.visualCaption || "").length > 0);
+  assert(multiFrameDocs.length > 0, "Expected captioned media docs");
 
   for (let row = 0; row < 1185; row += 1) {
     let norm = 0;
@@ -109,7 +115,7 @@ async function main() {
     return l2Normalize(Float32Array.from(text_embeds.data));
   }
 
-  function rankQuery(query, queryVector, visualQueryVector) {
+  function rankQuery(query, queryVector, visualQueryVector, conceptVectors = [], visualConceptVectors = []) {
     const scored = scoreDocuments({
       docs: index.docs,
       bookmarks: orderedBookmarks,
@@ -119,6 +125,8 @@ async function main() {
       visualEmbeddings: visual,
       queryVector,
       visualQueryVector,
+      conceptVectors,
+      visualConceptVectors,
       textReady: true,
       visualReady: true,
       dims: EMBEDDING_DIMS,
@@ -134,6 +142,7 @@ async function main() {
         hasVisual: item.hasVisual,
         textReady: true,
         visualReady: true,
+        conceptHits: item.conceptHits,
       }),
     );
     scored.sort((a, b) => b.score - a.score);
@@ -192,8 +201,41 @@ async function main() {
   );
   assert(visualOnlyInTop.length > 0, "Expected at least one visual-only fire post near the top");
 
+  const techQuery = "anime body deformation, rigging, topology";
+  const concepts = splitConcepts(techQuery);
+  const techText = await embedText(extractor, techQuery);
+  const techVisual = await embedVisual(techQuery);
+  const conceptVectors = [];
+  const visualConceptVectors = [];
+  for (const concept of concepts) {
+    conceptVectors.push(await embedText(extractor, concept));
+    visualConceptVectors.push(await embedVisual(concept));
+  }
+  const techRanked = rankQuery(techQuery, techText, techVisual, conceptVectors, visualConceptVectors);
+  console.log(`\nTop results for "${techQuery}":`);
+  for (const [i, item] of techRanked.slice(0, 10).entries()) {
+    console.log(
+      `${i + 1}. @${item.bookmark.author?.username} ${item.doc.id} score=${item.score.toFixed(3)} concepts=${item.conceptHits} tags=${(item.doc.visualTags || []).slice(0, 4).join("|")} ${(item.bookmark.text || "").slice(0, 80).replace(/\n/g, " ")}`,
+    );
+  }
+  const requiredTech = [
+    ["2085028399374795029", "Koi_Models"],
+    ["2075203324823932936", "jettelly"],
+    ["2076552870065774785", "theCGchannel"],
+    ["2051050070439502175", "louisdumont"],
+    ["2077770014313078951", "RotemNinyo"],
+    ["2050289400618045921", "80Level"],
+  ];
+  for (const [id, author] of requiredTech) {
+    const rank = techRanked.findIndex((item) => item.doc.id === id) + 1;
+    console.log(`Tech post @${author} ${id} rank ${rank}`);
+    assert(rank >= 1 && rank <= 10, `Expected @${author} ${id} in the top 10, got rank ${rank}`);
+  }
+  const visualTech = techRanked.slice(0, 10).filter((item) => item.doc.visualCaption);
+  assert(visualTech.length > 0, "Expected visually captioned posts in the top 10 technical results");
+
   console.log(
-    `\nIndexed ${index.count} bookmarks; mediaOk=${index.mediaOk} mediaFail=${index.mediaFail}; visualCount=${index.visualCount}`,
+    `\nIndexed ${index.count} bookmarks; mediaOk=${index.mediaOk} mediaFail=${index.mediaFail}; visualCount=${index.visualCount}; captions=${index.captionCount}; multiFrame=${index.multiFrameCount}`,
   );
 }
 

@@ -137,12 +137,39 @@ async function main() {
   }
 
   await mkdir("/opt/cursor/artifacts", { recursive: true });
-  await page.locator(".card").first().locator(".visual-tags, .match").first().scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_fire_search.png" });
   const topAuthorsVisible = await page.evaluate(() =>
     [...document.querySelectorAll(".card")].slice(0, 3).map((card) => card.dataset.author),
   );
   if (!topAuthorsVisible.length) throw new Error("Fire search screenshot has no visible cards");
+
+  await page.fill("#search-input", "anime body deformation, rigging, topology");
+  await page.waitForTimeout(1200);
+  await page.waitForFunction(
+    () => document.querySelectorAll(".card").length > 0,
+    null,
+    { timeout: 30000 },
+  );
+  const techCards = await page.evaluate(() =>
+    [...document.querySelectorAll(".card")].slice(0, 10).map((card) => ({
+      id: card.dataset.id,
+      author: card.dataset.author,
+      text: card.querySelector(".post-text")?.textContent || "",
+      tags: [...card.querySelectorAll(".visual-tag")].map((tag) => tag.textContent),
+      caption: card.querySelector(".visual-caption")?.textContent || "",
+      reason: card.querySelector(".match")?.textContent || "",
+    })),
+  );
+  const techAuthors = new Set(techCards.map((card) => card.author));
+  const neededTech = ["Koi_Models", "jettelly", "theCGchannel", "louisdumont", "RotemNinyo", "80Level"];
+  const missingTech = neededTech.filter((author) => !techAuthors.has(author));
+  if (missingTech.length) {
+    console.log(techCards);
+    throw new Error(`Technical search top cards missing authors: ${missingTech.join(", ")}`);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_anime_rigging_topology_search.png" });
 
   if (errors.length) {
     throw new Error(`Browser console errors:\n${errors.join("\n")}`);

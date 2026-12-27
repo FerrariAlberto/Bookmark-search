@@ -1,6 +1,6 @@
 import "./app.css";
 import { keepResult, scoreDocuments } from "./rank.js";
-import { buildBm25, keywordReasons } from "./tokenize.js";
+import { buildBm25, keywordReasons, splitConcepts } from "./tokenize.js";
 
 const BASE = import.meta.env.BASE_URL;
 const DIMS = 384;
@@ -22,6 +22,8 @@ const state = {
   visualReady: false,
   queryVector: null,
   visualQueryVector: null,
+  conceptVectors: [],
+  visualConceptVectors: [],
   worker: null,
   pending: new Map(),
   nextId: 1,
@@ -119,6 +121,8 @@ function rankDocuments() {
     visualEmbeddings: state.visualEmbeddings,
     queryVector: state.queryVector,
     visualQueryVector: state.visualQueryVector,
+    conceptVectors: state.conceptVectors,
+    visualConceptVectors: state.visualConceptVectors,
     textReady: Boolean(state.textReady && state.queryVector),
     visualReady: Boolean(state.visualReady && state.visualQueryVector),
     dims: DIMS,
@@ -133,7 +137,10 @@ function rankDocuments() {
     const text = Math.max(0, item.textScore);
     const visual = Math.max(0, item.visualScore);
     const reasons = keywordReasons(query, item.doc.searchText);
-    if (item.tagHits.length && visual >= 0.22) {
+    if (item.conceptHits > 1) {
+      item.reason = `Concepts ${item.conceptHits}/${splitConcepts(query).length}`;
+      if (item.tagHits.length) item.reason += ` · ${item.tagHits.slice(0, 2).join(", ")}`;
+    } else if (item.tagHits.length && visual >= 0.22) {
       item.reason = `Visual · ${item.tagHits.slice(0, 3).join(", ")}`;
     } else if (item.tagHits.length) {
       item.reason = `Visual tags · ${item.tagHits.slice(0, 3).join(", ")}`;
@@ -147,6 +154,8 @@ function rankDocuments() {
         : `Text ${Math.round(text * 100)}%`;
     } else if (reasons.length) {
       item.reason = `Keyword · ${reasons.join(", ")}`;
+    } else if (item.doc.visualCaption && item.searchExact > 0) {
+      item.reason = "Visual caption";
     } else {
       item.reason = item.keyword > 0 ? "Keyword match" : "";
     }
@@ -165,6 +174,7 @@ function rankDocuments() {
         hasVisual: item.hasVisual,
         textReady: Boolean(state.textReady && state.queryVector),
         visualReady: Boolean(state.visualReady && state.visualQueryVector),
+        conceptHits: item.conceptHits,
       }),
     );
     ranked.sort((a, b) => b.score - a.score || new Date(b.bookmark.created_at) - new Date(a.bookmark.created_at));
@@ -349,6 +359,13 @@ function renderCard(item) {
     card.append(tags);
   }
 
+  if (doc.visualCaption) {
+    const caption = document.createElement("p");
+    caption.className = "visual-caption";
+    caption.textContent = doc.visualCaption.replace(/\s*Visible concepts:.*$/, "").slice(0, 140);
+    if (caption.textContent) card.append(caption);
+  }
+
   const actions = document.createElement("div");
   actions.className = "card-actions";
   const open = document.createElement("a");
@@ -402,17 +419,38 @@ async function updateQueryVectors() {
   if (!query) {
     state.queryVector = null;
     state.visualQueryVector = null;
+    state.conceptVectors = [];
+    state.visualConceptVectors = [];
     return;
   }
+  const concepts = splitConcepts(query);
   if (state.textReady) {
     const result = await workerCall("embed-text", query);
     if (state.query.trim() !== query) return;
     state.queryVector = Float32Array.from(result.vector);
+    const conceptVectors = [];
+    if (concepts.length > 1) {
+      for (const concept of concepts) {
+        const embedded = await workerCall("embed-text", concept);
+        if (state.query.trim() !== query) return;
+        conceptVectors.push(Float32Array.from(embedded.vector));
+      }
+    }
+    state.conceptVectors = conceptVectors;
   }
   if (state.visualReady) {
     const result = await workerCall("embed-visual", query);
     if (state.query.trim() !== query) return;
     state.visualQueryVector = Float32Array.from(result.vector);
+    const visualConceptVectors = [];
+    if (concepts.length > 1) {
+      for (const concept of concepts) {
+        const embedded = await workerCall("embed-visual", concept);
+        if (state.query.trim() !== query) return;
+        visualConceptVectors.push(Float32Array.from(embedded.vector));
+      }
+    }
+    state.visualConceptVectors = visualConceptVectors;
   }
 }
 
