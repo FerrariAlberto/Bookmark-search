@@ -1,4 +1,4 @@
-const CACHE = "bookmark-search-v1";
+const CACHE = "bookmark-search-v2";
 const BASE = new URL("./", self.location).pathname;
 
 const PRECACHE = [
@@ -11,6 +11,7 @@ const PRECACHE = [
   `${BASE}data/bookmarks.json`,
   `${BASE}data/search-index.json`,
   `${BASE}data/embeddings.bin`,
+  `${BASE}data/visual-embeddings.bin`,
 ];
 
 self.addEventListener("install", (event) => {

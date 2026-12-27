@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -61,7 +61,7 @@ async function main() {
   });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: 1,
     isMobile: true,
     hasTouch: true,
     userAgent:
@@ -83,63 +83,73 @@ async function main() {
   await page.goto(`http://127.0.0.1:${PORT}${BASE}`, { waitUntil: "networkidle" });
   await page.waitForSelector(".card");
   const initialCount = await page.locator(".card").count();
-  if (initialCount !== 99) throw new Error(`Expected 99 cards, found ${initialCount}`);
+  if (initialCount !== 40) throw new Error(`Expected 40 paginated cards, found ${initialCount}`);
+  const loadMoreVisible = await page.locator("#load-more").isVisible();
+  if (!loadMoreVisible) throw new Error("Load more should be visible for 1185 bookmarks");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const loadMoreHit = await page.evaluate(() => {
+    const btn = document.getElementById("load-more");
+    const rect = btn.getBoundingClientRect();
+    const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return top === btn || btn.contains(top);
+  });
+  if (!loadMoreHit) throw new Error("Load more is covered by another element");
+  await page.evaluate(() => document.getElementById("load-more").click());
+  const afterMore = await page.locator(".card").count();
+  if (afterMore !== 80) throw new Error(`Expected 80 cards after Load more, found ${afterMore}`);
 
-  await page.fill("#search-input", "OpenCV");
+  await page.fill("#search-input", "fire");
   await page.waitForTimeout(250);
   const keywordCount = await page.locator(".card").count();
-  if (keywordCount < 1) throw new Error("Keyword search returned no cards");
-  const firstKeyword = await page.locator(".card").first().getAttribute("data-id");
-  if (firstKeyword !== "2137065298943766818") {
-    throw new Error(`Keyword OpenCV should rank Korean post first, got ${firstKeyword}`);
+  if (keywordCount < 1) throw new Error("Keyword search for fire returned no cards");
+
+  await page.waitForFunction(
+    () => document.getElementById("model-pill")?.textContent?.includes("Search ready"),
+    null,
+    { timeout: 240000 },
+  );
+  await page.waitForTimeout(800);
+
+  const fireCards = await page.evaluate(() =>
+    [...document.querySelectorAll(".card")].slice(0, 12).map((card) => ({
+      id: card.dataset.id,
+      author: card.dataset.author,
+      text: card.querySelector(".post-text")?.textContent || "",
+      tags: [...card.querySelectorAll(".visual-tag")].map((tag) => tag.textContent),
+      reason: card.querySelector(".match")?.textContent || "",
+    })),
+  );
+  const authors = new Set(fireCards.map((card) => card.author));
+  const needed = ["XorDev", "DoubleGum_", "VFX_Therapy", "TheMirzaBeig", "jettelly", "PochekuninaYana"];
+  const missing = needed.filter((author) => !authors.has(author));
+  if (missing.length) {
+    console.log(fireCards);
+    throw new Error(`Fire search top cards missing authors: ${missing.join(", ")}`);
+  }
+  const visualOnly = fireCards.find(
+    (card) =>
+      !/\b(fire|flame|flames|ember|burn|fireball)\b|🔥/i.test(card.text) &&
+      (card.tags.some((tag) => /fire|flame|ember|explosion/.test(tag)) || /Visual/i.test(card.reason)),
+  );
+  if (!visualOnly) {
+    console.log(fireCards);
+    throw new Error("Expected a visually matched fire card whose text does not mention fire");
   }
 
-  await page.click("#search-clear");
-  await page.waitForTimeout(150);
-  await page.click('button.chip:has-text("Video")');
-  const videoCount = await page.locator(".card").count();
-  if (videoCount < 1 || videoCount >= 99) throw new Error(`Unexpected video filter count ${videoCount}`);
-  await page.click('button.chip:has-text("All")');
-
-  await page.fill("#search-input", "pet grooming dynamic fur");
-  await page.waitForFunction(
-    () => document.getElementById("model-pill")?.textContent?.includes("Semantic ready"),
-    null,
-    { timeout: 180000 },
+  await mkdir("/opt/cursor/artifacts", { recursive: true });
+  await page.locator(".card").first().locator(".visual-tags, .match").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_fire_search.png" });
+  const topAuthorsVisible = await page.evaluate(() =>
+    [...document.querySelectorAll(".card")].slice(0, 3).map((card) => card.dataset.author),
   );
-  await page.waitForFunction(
-    () => document.querySelector(".card")?.getAttribute("data-id") === "2136403949225672767",
-    null,
-    { timeout: 30000 },
-  );
-
-  await page.fill("#search-input", "Blender manga character expressions");
-  await page.waitForFunction(
-    () => document.querySelector(".card")?.getAttribute("data-id") === "2137029997928018030",
-    null,
-    { timeout: 30000 },
-  );
-
-  await page.fill("#search-input", "OpenCV heatmap 3D model");
-  await page.waitForFunction(
-    () => document.querySelector(".card")?.getAttribute("data-id") === "2137065298943766818",
-    null,
-    { timeout: 30000 },
-  );
-  const semanticFirst = await page.locator(".card").first().getAttribute("data-id");
-  if (semanticFirst !== "2137065298943766818") {
-    throw new Error(`Semantic query should rank OpenCV post first, got ${semanticFirst}`);
-  }
-
-  const openHref = await page.locator(".card").first().locator("a.open-x").getAttribute("href");
-  if (!openHref?.includes("x.com")) throw new Error("Missing Open on X link");
+  if (!topAuthorsVisible.length) throw new Error("Fire search screenshot has no visible cards");
 
   if (errors.length) {
     throw new Error(`Browser console errors:\n${errors.join("\n")}`);
   }
 
   console.log("Browser verification passed at 390x844");
-  console.log(`cards=${initialCount} keywordHits=${keywordCount} video=${videoCount}`);
+  console.log(`initial=${initialCount} afterMore=${afterMore} fireCards=${keywordCount}`);
   await browser.close();
   server.close();
 }

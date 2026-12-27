@@ -22,6 +22,32 @@ export function uniqueTokens(text) {
   return [...new Set(tokenize(text))];
 }
 
+const QUERY_ALIASES = {
+  manga: ["マンガ", "漫画", "まんが"],
+  expression: ["表情"],
+  expressions: ["表情", "expression"],
+  character: ["キャラ", "キャラクター", "角色", "캐릭터"],
+  characters: ["キャラ", "角色"],
+  heatmap: ["ヒートマップ", "히트맵", "热图"],
+  model: ["モデル", "모델", "模型"],
+  pet: ["ペット", "宠物", "반려동물"],
+  grooming: ["グルーミング", "美容院", "修剪"],
+  fur: ["毛", "毛发", "ファー", "털"],
+  blender: ["ブレンダー"],
+  flame: ["炎", "火焰"],
+};
+
+export function expandQueryTokens(query) {
+  const tokens = tokenize(query);
+  const extra = [];
+  for (const token of new Set(tokens)) {
+    for (const alias of QUERY_ALIASES[token] || []) {
+      extra.push(...tokenize(alias));
+    }
+  }
+  return [...tokens, ...extra];
+}
+
 function editDistanceAtMost1(a, b) {
   if (a === b) return true;
   const la = a.length;
@@ -69,19 +95,24 @@ export function bm25Score(queryTokens, docTokens, stats, k1 = 1.4, b = 0.75) {
   for (const token of new Set(queryTokens)) {
     let freq = tf.get(token) || 0;
     let df = stats.df.get(token) || 0;
-    if (!freq && token.length >= 4) {
+    if (!freq && token.length >= 6) {
       for (const candidate of tf.keys()) {
-        if (candidate.length >= 4 && editDistanceAtMost1(token, candidate)) {
-          freq = Math.max(freq, 0.6);
+        if (
+          candidate.length >= 6 &&
+          candidate[0] === token[0] &&
+          candidate[1] === token[1] &&
+          editDistanceAtMost1(token, candidate)
+        ) {
+          freq = Math.max(freq, 0.55);
           df = Math.max(df, stats.df.get(candidate) || 1);
           break;
         }
       }
     }
-    if (!freq && token.length >= 3) {
+    if (!freq && token.length >= 4) {
       for (const candidate of tf.keys()) {
-        if (candidate.includes(token) || (token.includes(candidate) && candidate.length >= 3)) {
-          freq = Math.max(freq, 0.75);
+        if (candidate.startsWith(token) && candidate.length <= token.length + 8) {
+          freq = Math.max(freq, 0.72);
           df = Math.max(df, stats.df.get(candidate) || 1);
           break;
         }

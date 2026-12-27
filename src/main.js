@@ -1,25 +1,32 @@
 import "./app.css";
-import { bm25Score, buildBm25, keywordReasons, tokenize } from "./tokenize.js";
+import { keepResult, scoreDocuments } from "./rank.js";
+import { buildBm25, keywordReasons } from "./tokenize.js";
 
 const BASE = import.meta.env.BASE_URL;
 const DIMS = 384;
+const VISUAL_DIMS = 512;
+const PAGE_SIZE = 40;
 const THEME_KEY = "bookmark-search-theme";
 
 const state = {
   bookmarks: [],
   docs: [],
   embeddings: null,
+  visualEmbeddings: null,
   bm25: null,
   query: "",
   media: "all",
   lang: "all",
   topic: "all",
-  semanticReady: false,
-  semanticError: "",
+  textReady: false,
+  visualReady: false,
   queryVector: null,
+  visualQueryVector: null,
   worker: null,
   pending: new Map(),
   nextId: 1,
+  visibleCount: PAGE_SIZE,
+  ranked: [],
 };
 
 const els = {
@@ -32,6 +39,7 @@ const els = {
   pill: document.getElementById("model-pill"),
   theme: document.getElementById("theme-toggle"),
   form: document.getElementById("search-form"),
+  more: document.getElementById("load-more"),
 };
 
 const FILTERS = [
@@ -91,13 +99,6 @@ function mediaPreview(item) {
   return item.preview_image_url || item.url;
 }
 
-function cosine(query, matrix, row) {
-  let dot = 0;
-  const offset = row * DIMS;
-  for (let i = 0; i < DIMS; i += 1) dot += query[i] * matrix[offset + i];
-  return dot;
-}
-
 function matchesFilters(doc) {
   if (state.media === "video" && !doc.hasVideo) return false;
   if (state.media === "photo" && !doc.hasPhoto) return false;
@@ -109,39 +110,62 @@ function matchesFilters(doc) {
 
 function rankDocuments() {
   const query = state.query.trim();
-  const queryTokens = tokenize(query);
-  const scored = state.docs.map((doc, row) => {
-    const bookmark = state.bookmarks[row];
-    const keyword = query ? bm25Score(queryTokens, state.bm25.tokenized[row], state.bm25) : 0;
-    const semantic = state.semanticReady && state.queryVector ? cosine(state.queryVector, state.embeddings, row) : 0;
-    return { doc, bookmark, row, keyword, semantic };
+  const scored = scoreDocuments({
+    docs: state.docs,
+    bookmarks: state.bookmarks,
+    bm25: state.bm25,
+    query,
+    embeddings: state.embeddings,
+    visualEmbeddings: state.visualEmbeddings,
+    queryVector: state.queryVector,
+    visualQueryVector: state.visualQueryVector,
+    textReady: Boolean(state.textReady && state.queryVector),
+    visualReady: Boolean(state.visualReady && state.visualQueryVector),
+    dims: DIMS,
+    visualDims: VISUAL_DIMS,
   });
 
-  const maxKeyword = Math.max(0, ...scored.map((item) => item.keyword));
   for (const item of scored) {
-    const kw = maxKeyword > 0 ? item.keyword / maxKeyword : 0;
     if (!query) {
-      item.score = 0;
       item.reason = "";
-    } else if (state.semanticReady && state.queryVector) {
-      item.score = Math.max(0, item.semantic) + 0.03 * kw;
-      const reasons = keywordReasons(query, item.doc.searchText);
+      continue;
+    }
+    const text = Math.max(0, item.textScore);
+    const visual = Math.max(0, item.visualScore);
+    const reasons = keywordReasons(query, item.doc.searchText);
+    if (item.tagHits.length && visual >= 0.22) {
+      item.reason = `Visual · ${item.tagHits.slice(0, 3).join(", ")}`;
+    } else if (item.tagHits.length) {
+      item.reason = `Visual tags · ${item.tagHits.slice(0, 3).join(", ")}`;
+    } else if (state.visualReady && visual >= 0.24 && text >= 0.28) {
+      item.reason = "Text + Visual";
+    } else if (state.visualReady && visual >= 0.248 && item.ownExact === 0) {
+      item.reason = `Visual ${Math.round(visual * 100)}%`;
+    } else if (state.textReady && text > 0) {
       item.reason = reasons.length
-        ? `Semantic ${Math.round(Math.max(0, item.semantic) * 100)}% · ${reasons.join(", ")}`
-        : `Semantic ${Math.round(Math.max(0, item.semantic) * 100)}%`;
+        ? `Text ${Math.round(text * 100)}% · ${reasons.join(", ")}`
+        : `Text ${Math.round(text * 100)}%`;
+    } else if (reasons.length) {
+      item.reason = `Keyword · ${reasons.join(", ")}`;
     } else {
-      item.score = kw;
-      const reasons = keywordReasons(query, item.doc.searchText);
-      item.reason = reasons.length ? `Keyword · ${reasons.join(", ")}` : kw > 0 ? "Keyword match" : "";
+      item.reason = item.keyword > 0 ? "Keyword match" : "";
     }
   }
 
   let ranked = scored.filter((item) => matchesFilters(item.doc));
   if (query) {
     ranked = ranked.filter((item) =>
-      state.semanticReady && state.queryVector
-        ? item.semantic >= 0.3 || item.keyword > 0
-        : item.keyword > 0,
+      keepResult({
+        keyword: item.keyword,
+        ownExact: item.ownExact,
+        searchExact: item.searchExact,
+        tagHits: item.tagHits,
+        textScore: item.textScore,
+        visualScore: item.visualScore,
+        hasVisual: item.hasVisual,
+        textReady: Boolean(state.textReady && state.queryVector),
+        visualReady: Boolean(state.visualReady && state.visualQueryVector),
+      }),
     );
     ranked.sort((a, b) => b.score - a.score || new Date(b.bookmark.created_at) - new Date(a.bookmark.created_at));
   } else {
@@ -178,8 +202,10 @@ function renderFilters() {
         state.lang = "all";
         state.topic = "all";
       }
+      state.visibleCount = PAGE_SIZE;
       renderFilters();
       renderResults();
+      window.scrollTo(0, 0);
     });
     els.filters.append(button);
   }
@@ -207,10 +233,11 @@ function textBlock(text) {
 }
 
 function renderCard(item) {
-  const { bookmark, reason } = item;
+  const { bookmark, reason, doc } = item;
   const card = document.createElement("article");
   card.className = "card";
   card.dataset.id = bookmark.id;
+  card.dataset.author = bookmark.author?.username || "";
 
   const head = document.createElement("div");
   head.className = "card-head";
@@ -310,6 +337,18 @@ function renderCard(item) {
     card.append(grid);
   }
 
+  if (doc.visualTags?.length) {
+    const tags = document.createElement("div");
+    tags.className = "visual-tags";
+    for (const tag of doc.visualTags.slice(0, 6)) {
+      const chip = document.createElement("span");
+      chip.className = "visual-tag";
+      chip.textContent = tag;
+      tags.append(chip);
+    }
+    card.append(tags);
+  }
+
   const actions = document.createElement("div");
   actions.className = "card-actions";
   const open = document.createElement("a");
@@ -327,19 +366,26 @@ function renderCard(item) {
 }
 
 function renderResults() {
-  const ranked = rankDocuments();
+  state.ranked = rankDocuments();
+  const visible = state.ranked.slice(0, state.visibleCount);
   els.results.innerHTML = "";
   const frag = document.createDocumentFragment();
-  for (const item of ranked) frag.append(renderCard(item));
+  for (const item of visible) frag.append(renderCard(item));
   els.results.append(frag);
-  els.empty.hidden = ranked.length > 0;
+  els.empty.hidden = state.ranked.length > 0;
+  els.more.hidden = visible.length >= state.ranked.length;
   const total = state.bookmarks.length;
   if (!state.query.trim()) {
-    els.count.textContent = `${ranked.length} of ${total} bookmarks`;
-  } else if (state.semanticReady) {
-    els.count.textContent = `${ranked.length} semantic matches`;
+    els.count.textContent = `${Math.min(visible.length, state.ranked.length)} of ${state.ranked.length} bookmarks`;
+  } else if (state.visualReady) {
+    els.count.textContent = `${state.ranked.length} matches · text + visual`;
+  } else if (state.textReady) {
+    els.count.textContent = `${state.ranked.length} matches · visual ranking pending`;
   } else {
-    els.count.textContent = `${ranked.length} keyword matches · semantic ranking pending`;
+    els.count.textContent = `${state.ranked.length} keyword matches · semantic ranking pending`;
+  }
+  if (!state.query.trim() && state.ranked.length === total) {
+    els.count.textContent = `${visible.length} of ${total} bookmarks`;
   }
 }
 
@@ -351,27 +397,37 @@ function workerCall(type, text) {
   });
 }
 
-async function updateQueryVector() {
+async function updateQueryVectors() {
   const query = state.query.trim();
-  if (!query || !state.semanticReady) {
+  if (!query) {
     state.queryVector = null;
+    state.visualQueryVector = null;
     return;
   }
-  const result = await workerCall("embed", query);
-  if (state.query.trim() !== query) return;
-  state.queryVector = Float32Array.from(result.vector);
+  if (state.textReady) {
+    const result = await workerCall("embed-text", query);
+    if (state.query.trim() !== query) return;
+    state.queryVector = Float32Array.from(result.vector);
+  }
+  if (state.visualReady) {
+    const result = await workerCall("embed-visual", query);
+    if (state.query.trim() !== query) return;
+    state.visualQueryVector = Float32Array.from(result.vector);
+  }
 }
 
 let searchTimer = 0;
 async function onQueryChanged() {
   const value = els.input.value;
   state.query = value;
+  state.visibleCount = PAGE_SIZE;
   els.clear.hidden = !value;
   renderResults();
+  window.scrollTo(0, 0);
   window.clearTimeout(searchTimer);
   searchTimer = window.setTimeout(async () => {
     try {
-      await updateQueryVector();
+      await updateQueryVectors();
       renderResults();
     } catch (error) {
       console.warn(error);
@@ -385,18 +441,19 @@ function setPill(kind, text) {
 }
 
 async function loadIndex() {
-  const [bookmarksRes, indexRes, embeddingsRes] = await Promise.all([
+  const [bookmarksRes, indexRes, embeddingsRes, visualRes] = await Promise.all([
     fetch(`${BASE}data/bookmarks.json`),
     fetch(`${BASE}data/search-index.json`),
     fetch(`${BASE}data/embeddings.bin`),
+    fetch(`${BASE}data/visual-embeddings.bin`),
   ]);
-  if (!bookmarksRes.ok || !indexRes.ok || !embeddingsRes.ok) {
+  if (!bookmarksRes.ok || !indexRes.ok || !embeddingsRes.ok || !visualRes.ok) {
     throw new Error("Failed to load bookmark index");
   }
   const bookmarks = await bookmarksRes.json();
   const index = await indexRes.json();
-  const buffer = await embeddingsRes.arrayBuffer();
-  const embeddings = new Float32Array(buffer);
+  const embeddings = new Float32Array(await embeddingsRes.arrayBuffer());
+  const visualEmbeddings = new Float32Array(await visualRes.arrayBuffer());
   if (bookmarks.length !== index.count || embeddings.length !== index.count * DIMS) {
     throw new Error("Index does not match bookmarks");
   }
@@ -404,10 +461,11 @@ async function loadIndex() {
   state.docs = index.docs;
   state.bookmarks = index.docs.map((doc) => byId.get(doc.id));
   state.embeddings = embeddings;
+  state.visualEmbeddings = visualEmbeddings;
   state.bm25 = buildBm25(index.docs);
 }
 
-async function startSemanticModel() {
+async function startModels() {
   state.worker = new Worker(new URL("./embed-worker.js", import.meta.url), { type: "module" });
   state.worker.onmessage = (event) => {
     const pending = state.pending.get(event.data.id);
@@ -417,14 +475,20 @@ async function startSemanticModel() {
     else pending.reject(new Error(event.data.error || "Worker error"));
   };
   try {
-    await workerCall("load");
-    state.semanticReady = true;
-    setPill("pill-ready", "Semantic ready");
-    await updateQueryVector();
+    setPill("pill-loading", "Loading semantics…");
+    await workerCall("load-text");
+    state.textReady = true;
+    setPill("pill-loading", "Loading visual…");
+    await updateQueryVectors();
+    renderResults();
+    await workerCall("load-visual");
+    state.visualReady = true;
+    setPill("pill-ready", "Search ready");
+    await updateQueryVectors();
     renderResults();
   } catch (error) {
-    state.semanticError = error.message;
-    setPill("pill-loading", "Keyword search only");
+    if (state.textReady) setPill("pill-ready", "Text search ready");
+    else setPill("pill-loading", "Keyword search only");
   }
 }
 
@@ -448,6 +512,10 @@ async function main() {
     onQueryChanged();
     els.input.focus();
   });
+  els.more.addEventListener("click", () => {
+    state.visibleCount += PAGE_SIZE;
+    renderResults();
+  });
 
   try {
     await loadIndex();
@@ -457,7 +525,7 @@ async function main() {
     throw error;
   }
 
-  startSemanticModel();
+  startModels();
   registerWorker();
 }
 
