@@ -1,0 +1,23 @@
+{
+  "name": "bookmark-search",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Static multilingual semantic search PWA for X bookmarks",
+  "scripts": {
+    "index": "node scripts/build-index.mjs",
+    "dev": "node scripts/build-index.mjs && vite",
+    "build": "node scripts/generate-icons.mjs && node scripts/build-index.mjs && vite build",
+    "preview": "vite preview",
+    "verify:index": "node scripts/verify-search.mjs",
+    "verify:browser": "node scripts/verify-browser.mjs",
+    "icons": "node scripts/generate-icons.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.57.0",
+    "vite": "^8.4.6"
+  }
+}
