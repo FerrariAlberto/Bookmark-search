@@ -226,11 +226,14 @@ async function main() {
     ["2077770014313078951", "RotemNinyo"],
     ["2050289400618045921", "80Level"],
   ];
+  const missingTech = [];
   for (const [id, author] of requiredTech) {
     const rank = techRanked.findIndex((item) => item.doc.id === id) + 1;
-    console.log(`Tech post @${author} ${id} rank ${rank}`);
-    assert(rank >= 1 && rank <= 10, `Expected @${author} ${id} in the top 10, got rank ${rank}`);
+    const hit = techRanked[rank - 1];
+    console.log(`Tech post @${author} ${id} rank ${rank} score=${hit ? hit.score.toFixed(3) : "missing"} concepts=${hit?.conceptHits ?? "-"}`);
+    if (!(rank >= 1 && rank <= 10)) missingTech.push(`@${author} ${id} rank ${rank}`);
   }
+  assert(missingTech.length === 0, `Expected required technical posts in the top 10: ${missingTech.join("; ")}`);
   const visualTech = techRanked.slice(0, 10).filter((item) => item.doc.visualCaption);
   assert(visualTech.length > 0, "Expected visually captioned posts in the top 10 technical results");
 

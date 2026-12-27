@@ -10,9 +10,9 @@ The site is fully static: no API keys, no backend. GitHub Pages hosts the built 
 2. `scripts/build-index.mjs` rebuilds the search index from that file:
    - multilingual text embeddings with `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (`q8`)
    - multi-frame sampling: 3 evenly spaced frames (~15%, 50%, 85%) from each video/GIF `.mp4` via `ffmpeg`, with a clean fallback to `preview_image_url`; up to 3 photos for multi-photo posts
-   - local captioning and OCR with `onnx-community/Florence-2-base-ft` (`fp32`) using `<MORE_DETAILED_CAPTION>` and `<OCR>`
+   - local multi-frame captions with `onnx-community/Florence-2-base-ft` (`fp32`) using `<MORE_DETAILED_CAPTION>`; cached OCR from the first index pass is kept when present
    - multi-frame CLIP embeddings and expanded 3D/TA/VFX `visual_tags` with `Xenova/clip-vit-base-patch32` (`q8`)
-3. `visual_caption`, `visual_ocr`, and `visual_tags` are indexed in both BM25 and the MiniLM text embeddings.
+3. `visual_caption`, any cached `visual_ocr`, and `visual_tags` are indexed in both BM25 and the MiniLM text embeddings.
 4. Incremental caches live in `.cache/index/` and `data/index-cache/`, keyed by bookmark `id` plus text/media hashes. Unchanged bookmarks are reused, so adding one new bookmark only runs ffmpeg, Florence, CLIP, and MiniLM on that item.
 5. The browser loads the index immediately and runs BM25 keyword search with multilingual 3D/VFX synonym expansion. Comma-separated queries are split into concepts and ranked by whole-query relevance plus per-concept coverage. In the background it loads the same quantized text and CLIP text models, then re-ranks with a hybrid score.
 6. Results are paginated 40 cards at a time. Each card has a Copy link button for the original X URL. Videos and GIFs play inline from their `.mp4` URLs, with poster frames and `preload="none"` so a page of cards does not download every clip at once. A service worker caches the app shell and index.

@@ -165,6 +165,14 @@ async function main() {
   await firstCard.locator(".copy-link").scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_copy_link.png" });
   await videoCard.scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('video[data-verify="inline-video"]');
+      return el && el.controls && el.videoWidth > 0;
+    },
+    null,
+    { timeout: 10000 },
+  );
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_inline_video.png" });
 
   await page.fill("#search-input", "fire");
@@ -180,7 +188,7 @@ async function main() {
   await page.waitForTimeout(800);
 
   const fireCards = await page.evaluate(() =>
-    [...document.querySelectorAll(".card")].slice(0, 12).map((card) => ({
+    [...document.querySelectorAll(".card")].slice(0, 25).map((card) => ({
       id: card.dataset.id,
       author: card.dataset.author,
       text: card.querySelector(".post-text")?.textContent || "",
@@ -188,6 +196,16 @@ async function main() {
       reason: card.querySelector(".match")?.textContent || "",
     })),
   );
+  const fireLead = fireCards.slice(0, 5);
+  const fireLeadOk = fireLead.every(
+    (card) =>
+      /\b(fire|flame|flames|ember|burn|burning|fireball|explosion|lava|torch)\b|🔥/i.test(card.text) ||
+      card.tags.some((tag) => /fire|flame|ember|explosion|lava|torch|burn/.test(tag)),
+  );
+  if (!fireLeadOk) {
+    console.log(fireLead);
+    throw new Error("Expected fire search to rank fire, flame, and explosion posts at the top");
+  }
   const authors = new Set(fireCards.map((card) => card.author));
   const needed = ["XorDev", "DoubleGum_", "VFX_Therapy", "TheMirzaBeig", "jettelly", "PochekuninaYana"];
   const missing = needed.filter((author) => !authors.has(author));
@@ -237,7 +255,11 @@ async function main() {
     console.log(techCards);
     throw new Error(`Technical search top cards missing authors: ${missingTech.join(", ")}`);
   }
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const input = document.getElementById("search-input");
+    if (input) input.scrollLeft = 0;
+  });
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_anime_rigging_topology_search.png" });
 
   if (errors.length) {

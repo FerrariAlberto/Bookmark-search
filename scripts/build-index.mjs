@@ -29,7 +29,7 @@ import {
   mediaSampleKey,
 } from "./shared.mjs";
 import { sampleBookmarkMedia } from "./media-sample.mjs";
-import { captionImage, loadVlm, mergeOcr, ocrImage, synthesizeCaption } from "./vlm.mjs";
+import { captionImage, loadVlm, mergeOcr, synthesizeCaption } from "./vlm.mjs";
 import { VISUAL_VOCAB, visualPrompt } from "./visual-vocab.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -233,14 +233,18 @@ async function main() {
 
     const visualStarted = Date.now();
     let processed = 0;
-    for (const job of remainingJobs) {
+    const sampleSafe = (bookmark) => sampleBookmarkMedia(bookmark).catch(() => []);
+    let prefetch = remainingJobs[0] ? sampleSafe(remainingJobs[0].bookmark) : null;
+    for (let jobIndex = 0; jobIndex < remainingJobs.length; jobIndex += 1) {
+      const job = remainingJobs[jobIndex];
       processed += 1;
       let frames = [];
       try {
-        frames = await sampleBookmarkMedia(job.bookmark);
+        frames = await prefetch;
       } catch {
         frames = [];
       }
+      prefetch = remainingJobs[jobIndex + 1] ? sampleSafe(remainingJobs[jobIndex + 1].bookmark) : null;
       if (!frames.length) {
         visualUpdates.set(job.bookmark.id, {
           mediaHash: job.mediaHash,
@@ -256,7 +260,6 @@ async function main() {
           const frameVectors = [];
           const frameScores = [];
           const captions = [];
-          const ocrs = [];
           for (const frame of frames) {
             const image = await RawImage.fromBlob(new Blob([frame.bytes]));
             const inputs = await processor(image);
@@ -272,14 +275,13 @@ async function main() {
               }),
             );
             captions.push(await captionImage(frame.bytes));
-            ocrs.push(await ocrImage(frame.bytes));
           }
           const pooledScores = VISUAL_VOCAB.map((_, vocabIndex) =>
             Math.max(...frameScores.map((scores) => scores[vocabIndex])),
           );
           const visualTags = pickVisualTags(pooledScores);
           const visualCaption = synthesizeCaption(captions, visualTags);
-          const visualOcr = mergeOcr(ocrs);
+          const visualOcr = "";
           if (visualCaption) captioned += 1;
           if (frames.length > 1) multiFrame += 1;
           visualUpdates.set(job.bookmark.id, {
@@ -343,7 +345,7 @@ async function main() {
     const cached = cache.entries[bookmark.id];
     const visualTags = update ? update.visualTags : cached?.visualTags || [];
     const visualCaption = update ? update.visualCaption : cached?.visualCaption || "";
-    const visualOcr = update ? update.visualOcr : cached?.visualOcr || "";
+    const visualOcr = mergeOcr([update ? update.visualOcr : cached?.visualOcr || ""]);
     const searchBookmark = {
       ...bookmark,
       visual_tags: visualTags,

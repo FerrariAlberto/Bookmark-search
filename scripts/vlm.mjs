@@ -55,8 +55,11 @@ function looksLikeReadableOcr(text) {
   const words = text.toLowerCase().match(/[a-z]{3,}/g) || [];
   const spaces = (text.match(/\s/g) || []).length;
   if (words.length < 4 || spaces < 3) return false;
-  const long = words.filter((word) => word.length > 14).length;
-  if (long / words.length > 0.25) return false;
+  if (words.some((word) => word.length > 18)) return false;
+  const long = words.filter((word) => word.length > 12).length;
+  if (long / words.length > 0.2) return false;
+  const avg = words.reduce((sum, word) => sum + word.length, 0) / words.length;
+  if (avg > 8.5) return false;
   const vowels = words.filter((word) => /[aeiou]/.test(word)).length;
   return vowels / words.length > 0.6;
 }
@@ -100,8 +103,8 @@ export function synthesizeCaption(frameCaptions, visualTags) {
 export function mergeOcr(parts) {
   const unique = [];
   for (const part of parts) {
-    const clean = cleanOcr(part);
-    if (clean && !unique.includes(clean)) unique.push(clean);
+    const clean = typeof part === "string" && looksLikeReadableOcr(part) ? part.replace(/\s+/g, " ").trim() : cleanOcr(part);
+    if (clean && looksLikeReadableOcr(clean) && !unique.includes(clean)) unique.push(clean);
   }
   return unique.join(" ").slice(0, 500);
 }

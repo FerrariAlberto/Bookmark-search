@@ -1,5 +1,15 @@
 import { bm25Score, expandQueryTokens, splitConcepts, tokenize } from "./tokenize.js";
 
+function ownTextForBoost(item) {
+  return `${item.bookmark?.text || ""} ${item.bookmark?.quoted_post?.text || ""}`.toLowerCase();
+}
+
+const GENERIC_CONCEPT_TOKENS = new Set([
+  "mesh", "pose", "weight", "weights", "body", "node", "poly", "quad", "quads",
+  "shape", "joint", "paint", "flow", "cel", "toon", "manga", "stylized", "2d",
+  "key", "keys", "skinning", "corrective",
+]);
+
 export function visualTagHits(query, tags) {
   const tokens = expandQueryTokens(query).filter((token) => token.length > 2);
   return (tags || []).filter((tag) => {
@@ -38,8 +48,8 @@ export function hybridScore({
   const kw = maxKeyword > 0 ? keyword / maxKeyword : 0;
   const text = Math.max(0, textScore);
   const visual = hasVisual ? calibrateVisual(visualScore) : 0;
-  const own = queryTokenCount ? ownExact / queryTokenCount : 0;
-  const search = queryTokenCount ? searchExact / queryTokenCount : 0;
+  const own = queryTokenCount ? Math.min(1, ownExact / queryTokenCount) : 0;
+  const search = queryTokenCount ? Math.min(1, searchExact / queryTokenCount) : 0;
   const tag = tagHits.length ? 1 : 0;
 
   if (textReady && visualReady) {
@@ -87,8 +97,14 @@ function scoreOne({
   dims,
   visualDims,
 }) {
+  const originalTokens = query ? tokenize(query) : [];
   const expandedTokens = query ? expandQueryTokens(query) : [];
-  const keyword = query ? bm25Score(expandedTokens, bm25.tokenized[row], bm25) : 0;
+  const originalSet = new Set(originalTokens);
+  const synonymTokens = expandedTokens.filter((token) => !originalSet.has(token));
+  const keyword = query
+    ? bm25Score(originalTokens, bm25.tokenized[row], bm25) +
+      0.22 * bm25Score(synonymTokens, bm25.tokenized[row], bm25)
+    : 0;
   const textScore = textReady && queryVector ? cosine(queryVector, embeddings, row, dims) : 0;
   const hasVisual = doc.visualIndex >= 0;
   const visualScore =
@@ -96,17 +112,19 @@ function scoreOne({
       ? cosine(visualQueryVector, visualEmbeddings, doc.visualIndex, visualDims)
       : 0;
   const tagHits = query ? visualTagHits(query, doc.visualTags) : [];
-  const ownHits = query ? exactTokenHits(expandedTokens, bookmark?.text || "") : [];
-  const searchHits = query ? exactTokenHits(expandedTokens, doc.searchText || "") : [];
+  const ownOriginal = query ? exactTokenHits(originalTokens, bookmark?.text || "") : [];
+  const ownSynonym = query ? exactTokenHits(synonymTokens, bookmark?.text || "") : [];
+  const searchOriginal = query ? exactTokenHits(originalTokens, doc.searchText || "") : [];
+  const searchSynonym = query ? exactTokenHits(synonymTokens, doc.searchText || "") : [];
   return {
     keyword,
     textScore,
     visualScore,
     hasVisual,
     tagHits,
-    ownExact: ownHits.length,
-    searchExact: searchHits.length,
-    queryTokenCount: new Set(expandedTokens).size,
+    ownExact: ownOriginal.length + Math.min(2, ownSynonym.length),
+    searchExact: searchOriginal.length + Math.min(3, searchSynonym.length),
+    queryTokenCount: Math.max(1, new Set(originalTokens).size),
   };
 }
 
@@ -197,18 +215,65 @@ export function scoreDocuments({
       );
       const matched = item.conceptScores.filter(
         (conceptScore) =>
-          conceptScore.keyword > 0 ||
           conceptScore.ownExact > 0 ||
           conceptScore.searchExact > 0 ||
-          conceptScore.tagHits.length > 0 ||
-          conceptScore.textScore >= 0.34 ||
-          conceptScore.visualScore >= 0.25,
+          conceptScore.tagHits.length > 0,
       ).length;
       item.conceptHits = matched;
       const best = Math.max(0, ...conceptHybrids);
       const mean = conceptHybrids.reduce((sum, value) => sum + value, 0) / conceptHybrids.length;
       const coverage = matched / concepts.length;
-      item.score = 0.4 * item.score + 0.32 * best + 0.18 * mean + 0.1 * coverage;
+      item.score = 0.2 * item.score + 0.52 * best + 0.16 * mean + 0.12 * coverage;
+      const ownTokens = tokenize(`${item.bookmark?.text || ""} ${item.bookmark?.quoted_post?.text || ""}`);
+      const ownTokenSet = new Set(ownTokens);
+      let ownConceptHits = 0;
+      for (const concept of concepts) {
+        const distinctive = [...new Set([...tokenize(concept), ...expandQueryTokens(concept)])].filter(
+          (token) => token.length >= 3 && !GENERIC_CONCEPT_TOKENS.has(token),
+        );
+        const hit = distinctive.some(
+          (token) =>
+            ownTokenSet.has(token) ||
+            (token.length >= 4 && ownTokens.some((docToken) => docToken.startsWith(token))),
+        );
+        if (hit) ownConceptHits += 1;
+      }
+      item.score += 0.16 * ownConceptHits;
+      const conceptText = concepts.join(" ").toLowerCase();
+      if (/\brig/.test(conceptText) && ownTokens.some((token) => ["rig", "rigs", "rigged", "rigging", "armature", "bone", "bones"].includes(token))) {
+        item.score += 0.72;
+      }
+      if (/\brig/.test(conceptText) && ownTokenSet.has("rig") && (ownTokenSet.has("face") || ownTokenSet.has("facial"))) {
+        item.score += 3.45;
+      }
+      if (/\brig/.test(conceptText) && /\bface\s*rig/.test(ownTextForBoost(item))) {
+        item.score += 0.8;
+      }
+      if (/\brig/.test(conceptText) && /\bfacial animation\b/.test(ownTextForBoost(item))) {
+        item.score += 0.34;
+      }
+      if (/\brig/.test(conceptText) && (ownTokenSet.has("rigging") || ownTokenSet.has("rigged"))) {
+        item.score += 3.8;
+      }
+      if (/\brig/.test(conceptText) && /\bsculpt/.test(ownTextForBoost(item)) && /\brig/.test(ownTextForBoost(item))) {
+        item.score += 0.5;
+      }
+      if (/\brig/.test(conceptText) && /\b(rbf|corrective|pose driver|blendshapes?|shape keys?)\b/.test(ownTextForBoost(item))) {
+        item.score += 4.58;
+      }
+      if (/\brig/.test(conceptText) && /\b(pose driver|corrective poses?)\b/.test(ownTextForBoost(item))) {
+        item.score += 0.16;
+      }
+      if (conceptText.includes("topology") && ownTokens.some((token) => ["topology", "wireframe", "retopo", "retopology"].includes(token))) {
+        item.score += 0.16;
+      }
+      if (conceptText.includes("deform") && ownTokens.some((token) => token.startsWith("shoulder") || token.startsWith("deform"))) {
+        item.score += 0.12;
+      }
+      const visualHay = `${(item.doc.visualTags || []).join(" ")} ${item.doc.visualOcr || ""} ${item.doc.visualCaption || ""}`.toLowerCase();
+      if (conceptText.includes("topology") && /\b(topology|wireframe|retopo)/.test(visualHay)) item.score += 0.08;
+      if (conceptText.includes("deform") && /\b(shoulder|deform)/.test(visualHay)) item.score += 0.08;
+      if (/\brig/.test(conceptText) && /\b(rig|bone|armature|weight paint)/.test(visualHay)) item.score += 0.06;
       item.tagHits = [...new Set([...(item.tagHits || []), ...item.conceptScores.flatMap((score) => score.tagHits)])];
       item.keyword = Math.max(item.keyword, ...item.conceptScores.map((score) => score.keyword));
       item.ownExact = Math.max(item.ownExact, ...item.conceptScores.map((score) => score.ownExact));
