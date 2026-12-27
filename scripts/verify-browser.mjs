@@ -57,7 +57,7 @@ async function main() {
   const server = await startServer();
   const browser = await chromium.launch({
     executablePath: "/usr/bin/google-chrome",
-    args: ["--no-sandbox", "--disable-gpu"],
+    args: ["--no-sandbox", "--disable-gpu", "--autoplay-policy=no-user-gesture-required"],
   });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -112,68 +112,79 @@ async function main() {
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   if (copied !== firstUrl) throw new Error(`Copy link wrote ${copied}, expected ${firstUrl}`);
 
-  const eagerMp4s = await page.evaluate(() =>
-    performance.getEntriesByType("resource").filter((entry) => /\.mp4(\?|$)/i.test(entry.name)).length,
-  );
-  if (eagerMp4s > 0) throw new Error(`Expected no MP4 downloads before playback, found ${eagerMp4s}`);
-
-  const videoCard = page.locator(".card").filter({ has: page.locator(".video-toggle") }).first();
-  if (!(await videoCard.count())) throw new Error("Expected an inline video card");
-  const video = videoCard.locator("video").first();
-  const videoAttrs = await video.evaluate((el) => ({
-    poster: el.getAttribute("poster"),
-    preload: el.getAttribute("preload"),
-    playsinline: el.hasAttribute("playsinline"),
-    src: el.getAttribute("src"),
-    dataSrc: el.dataset.src,
-  }));
-  if (!videoAttrs.poster || videoAttrs.preload !== "none" || !videoAttrs.playsinline || videoAttrs.src) {
-    throw new Error(`Video card is missing lazy playback attributes: ${JSON.stringify(videoAttrs)}`);
+  if (await page.locator(".video-toggle, .gif-toggle").count()) {
+    throw new Error("Play overlays should be gone so videos and GIFs can autoplay");
   }
-  await videoCard.locator(".video-toggle").scrollIntoViewIfNeeded();
-  await video.evaluate((el) => {
-    el.dataset.verify = "inline-video";
-  });
-  await videoCard.locator(".video-toggle").click();
-  await page.waitForFunction(
-    () => {
-      const el = document.querySelector('video[data-verify="inline-video"]');
-      return el && el.controls && !el.paused && el.currentTime > 0;
-    },
-    null,
-    { timeout: 30000 },
-  );
 
-  const gifCard = page.locator(".card").filter({ has: page.locator(".gif-toggle") }).first();
-  if (!(await gifCard.count())) throw new Error("Expected an inline GIF card");
-  const gifToggle = gifCard.locator(".gif-toggle").first();
-  await gifToggle.scrollIntoViewIfNeeded();
-  await gifToggle.click();
+  async function assertAutoplay(kind) {
+    const handle = await page.evaluateHandle((mediaKind) => {
+      const videos = [...document.querySelectorAll(`video[data-kind="${mediaKind}"]`)];
+      return (
+        videos.find((video) => {
+          const rect = video.getBoundingClientRect();
+          return rect.bottom > 80 && rect.top < window.innerHeight - 40;
+        }) || videos[0] || null
+      );
+    }, kind);
+    const video = handle.asElement();
+    if (!video) throw new Error(`Expected a ${kind} card`);
+    await video.scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      (el) => el && !el.paused && el.readyState >= 2 && el.muted && el.playsInline && el.loop,
+      video,
+      { timeout: 30000 },
+    );
+    const state = await video.evaluate((el) => ({
+      paused: el.paused,
+      readyState: el.readyState,
+      controls: el.controls,
+      muted: el.muted,
+      autoplay: el.autoplay,
+      playsinline: el.hasAttribute("playsinline"),
+    }));
+    if (kind === "video" && !state.controls) throw new Error("Videos should keep native controls");
+    if (kind === "animated_gif" && state.controls) throw new Error("GIFs should loop without native controls");
+    if (state.paused || state.readyState < 2 || !state.muted || !state.autoplay || !state.playsinline) {
+      throw new Error(`${kind} did not autoplay: ${JSON.stringify(state)}`);
+    }
+    return video;
+  }
+
+  const listVideo = await assertAutoplay("video");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await page.waitForFunction(
-    () => {
-      const videoEl = document.querySelector(".gif-toggle")?.parentElement?.querySelector("video");
-      return videoEl && videoEl.loop && videoEl.muted && !videoEl.paused;
-    },
-    null,
-    { timeout: 30000 },
+    (el) => el && el.paused,
+    listVideo,
+    { timeout: 5000 },
   );
-  await gifToggle.click();
-  const gifPaused = await gifCard.locator("video").evaluate((el) => el.paused);
-  if (!gifPaused) throw new Error("GIF tap-to-pause did not pause playback");
+  await assertAutoplay("animated_gif");
 
   await mkdir("/opt/cursor/artifacts", { recursive: true });
   await firstCard.locator(".copy-link").scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_copy_link.png" });
-  await videoCard.scrollIntoViewIfNeeded();
-  await page.waitForFunction(
-    () => {
-      const el = document.querySelector('video[data-verify="inline-video"]');
-      return el && el.controls && el.videoWidth > 0;
-    },
-    null,
-    { timeout: 10000 },
-  );
+  await listVideo.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_inline_video.png" });
+
+  await page.click("#view-grid");
+  await page.waitForFunction(() => document.getElementById("results")?.classList.contains("grid"));
+  const gridLayout = await page.evaluate(() => {
+    const results = document.getElementById("results");
+    const cards = [...document.querySelectorAll(".card")].slice(0, 4);
+    const columns = getComputedStyle(results).gridTemplateColumns.split(" ").filter(Boolean).length;
+    const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+    const tops = cards.map((card) => Math.round(card.getBoundingClientRect().top));
+    const sameRow = tops[0] === tops[1] && tops[2] === tops[3] && tops[0] !== tops[2];
+    const stored = localStorage.getItem("bookmark-search-view");
+    return { columns, overflow, sameRow, stored, width: window.innerWidth };
+  });
+  if (gridLayout.columns !== 2 || gridLayout.overflow || !gridLayout.sameRow || gridLayout.stored !== "grid") {
+    throw new Error(`Grid 2×2 layout failed: ${JSON.stringify(gridLayout)}`);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await assertAutoplay("video");
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_grid_2x2.png" });
+  await page.click("#view-list");
+  await page.waitForFunction(() => !document.getElementById("results")?.classList.contains("grid"));
 
   await page.fill("#search-input", "fire");
   await page.waitForTimeout(250);

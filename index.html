@@ -61,6 +61,10 @@
       <main>
         <div class="results-meta">
           <p id="results-count">Loading bookmarks…</p>
+          <div class="view-toggle" role="group" aria-label="Result layout">
+            <button id="view-list" class="view-btn" type="button" aria-pressed="true">List</button>
+            <button id="view-grid" class="view-btn" type="button" aria-pressed="false">Grid 2×2</button>
+          </div>
         </div>
         <section id="results" class="results" aria-live="polite"></section>
         <button id="load-more" class="load-more" type="button" hidden>Load more</button>
