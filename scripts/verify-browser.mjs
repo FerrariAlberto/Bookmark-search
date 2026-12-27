@@ -64,6 +64,7 @@ async function main() {
     deviceScaleFactor: 1,
     isMobile: true,
     hasTouch: true,
+    permissions: ["clipboard-read", "clipboard-write"],
     userAgent:
       "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
   });
@@ -98,6 +99,82 @@ async function main() {
   const afterMore = await page.locator(".card").count();
   if (afterMore !== 80) throw new Error(`Expected 80 cards after Load more, found ${afterMore}`);
 
+  const copyButtons = await page.locator(".copy-link").count();
+  if (copyButtons !== afterMore) throw new Error(`Expected a Copy link button on every card, found ${copyButtons}`);
+  const firstCard = page.locator(".card").first();
+  const firstUrl = await firstCard.locator(".open-x").getAttribute("href");
+  await firstCard.locator(".copy-link").click();
+  await page.waitForFunction(
+    () => document.querySelector(".card .copy-link")?.textContent === "Copied!",
+    null,
+    { timeout: 3000 },
+  );
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  if (copied !== firstUrl) throw new Error(`Copy link wrote ${copied}, expected ${firstUrl}`);
+
+  const eagerMp4s = await page.evaluate(() =>
+    performance.getEntriesByType("resource").filter((entry) => /\.mp4(\?|$)/i.test(entry.name)).length,
+  );
+  if (eagerMp4s > 0) throw new Error(`Expected no MP4 downloads before playback, found ${eagerMp4s}`);
+
+  const videoCard = page.locator(".card").filter({ has: page.locator(".video-toggle") }).first();
+  if (!(await videoCard.count())) throw new Error("Expected an inline video card");
+  const video = videoCard.locator("video").first();
+  const videoAttrs = await video.evaluate((el) => ({
+    poster: el.getAttribute("poster"),
+    preload: el.getAttribute("preload"),
+    playsinline: el.hasAttribute("playsinline"),
+    src: el.getAttribute("src"),
+    dataSrc: el.dataset.src,
+  }));
+  if (!videoAttrs.poster || videoAttrs.preload !== "none" || !videoAttrs.playsinline || videoAttrs.src) {
+    throw new Error(`Video card is missing lazy playback attributes: ${JSON.stringify(videoAttrs)}`);
+  }
+  await videoCard.locator(".video-toggle").scrollIntoViewIfNeeded();
+  await video.evaluate((el) => {
+    el.dataset.verify = "inline-video";
+  });
+  await videoCard.locator(".video-toggle").click();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('video[data-verify="inline-video"]');
+      return el && el.controls && !el.paused && el.currentTime > 0;
+    },
+    null,
+    { timeout: 30000 },
+  );
+
+  const gifCard = page.locator(".card").filter({ has: page.locator(".gif-toggle") }).first();
+  if (!(await gifCard.count())) throw new Error("Expected an inline GIF card");
+  const gifToggle = gifCard.locator(".gif-toggle").first();
+  await gifToggle.scrollIntoViewIfNeeded();
+  await gifToggle.click();
+  await page.waitForFunction(
+    () => {
+      const videoEl = document.querySelector(".gif-toggle")?.parentElement?.querySelector("video");
+      return videoEl && videoEl.loop && videoEl.muted && !videoEl.paused;
+    },
+    null,
+    { timeout: 30000 },
+  );
+  await gifToggle.click();
+  const gifPaused = await gifCard.locator("video").evaluate((el) => el.paused);
+  if (!gifPaused) throw new Error("GIF tap-to-pause did not pause playback");
+
+  await mkdir("/opt/cursor/artifacts", { recursive: true });
+  await firstCard.locator(".copy-link").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_copy_link.png" });
+  await videoCard.scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('video[data-verify="inline-video"]');
+      return el && el.controls && el.videoWidth > 0;
+    },
+    null,
+    { timeout: 10000 },
+  );
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_inline_video.png" });
+
   await page.fill("#search-input", "fire");
   await page.waitForTimeout(250);
   const keywordCount = await page.locator(".card").count();
@@ -111,7 +188,7 @@ async function main() {
   await page.waitForTimeout(800);
 
   const fireCards = await page.evaluate(() =>
-    [...document.querySelectorAll(".card")].slice(0, 12).map((card) => ({
+    [...document.querySelectorAll(".card")].slice(0, 25).map((card) => ({
       id: card.dataset.id,
       author: card.dataset.author,
       text: card.querySelector(".post-text")?.textContent || "",
@@ -119,6 +196,16 @@ async function main() {
       reason: card.querySelector(".match")?.textContent || "",
     })),
   );
+  const fireLead = fireCards.slice(0, 5);
+  const fireLeadOk = fireLead.every(
+    (card) =>
+      /\b(fire|flame|flames|ember|burn|burning|fireball|explosion|lava|torch)\b|🔥/i.test(card.text) ||
+      card.tags.some((tag) => /fire|flame|ember|explosion|lava|torch|burn/.test(tag)),
+  );
+  if (!fireLeadOk) {
+    console.log(fireLead);
+    throw new Error("Expected fire search to rank fire, flame, and explosion posts at the top");
+  }
   const authors = new Set(fireCards.map((card) => card.author));
   const needed = ["XorDev", "DoubleGum_", "VFX_Therapy", "TheMirzaBeig", "jettelly", "PochekuninaYana"];
   const missing = needed.filter((author) => !authors.has(author));
@@ -137,12 +224,43 @@ async function main() {
   }
 
   await mkdir("/opt/cursor/artifacts", { recursive: true });
-  await page.locator(".card").first().locator(".visual-tags, .match").first().scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: "/opt/cursor/artifacts/mobile_fire_search.png" });
   const topAuthorsVisible = await page.evaluate(() =>
     [...document.querySelectorAll(".card")].slice(0, 3).map((card) => card.dataset.author),
   );
   if (!topAuthorsVisible.length) throw new Error("Fire search screenshot has no visible cards");
+
+  await page.fill("#search-input", "anime body deformation, rigging, topology");
+  await page.waitForTimeout(1200);
+  await page.waitForFunction(
+    () => document.querySelectorAll(".card").length > 0,
+    null,
+    { timeout: 30000 },
+  );
+  const techCards = await page.evaluate(() =>
+    [...document.querySelectorAll(".card")].slice(0, 10).map((card) => ({
+      id: card.dataset.id,
+      author: card.dataset.author,
+      text: card.querySelector(".post-text")?.textContent || "",
+      tags: [...card.querySelectorAll(".visual-tag")].map((tag) => tag.textContent),
+      caption: card.querySelector(".visual-caption")?.textContent || "",
+      reason: card.querySelector(".match")?.textContent || "",
+    })),
+  );
+  const techAuthors = new Set(techCards.map((card) => card.author));
+  const neededTech = ["Koi_Models", "jettelly", "theCGchannel", "louisdumont", "RotemNinyo", "80Level"];
+  const missingTech = neededTech.filter((author) => !techAuthors.has(author));
+  if (missingTech.length) {
+    console.log(techCards);
+    throw new Error(`Technical search top cards missing authors: ${missingTech.join(", ")}`);
+  }
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const input = document.getElementById("search-input");
+    if (input) input.scrollLeft = 0;
+  });
+  await page.screenshot({ path: "/opt/cursor/artifacts/mobile_anime_rigging_topology_search.png" });
 
   if (errors.length) {
     throw new Error(`Browser console errors:\n${errors.join("\n")}`);

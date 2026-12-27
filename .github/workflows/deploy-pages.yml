@@ -34,17 +34,27 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/huggingface
-          key: hf-models-minilm-clip-q8-${{ runner.os }}
+          key: hf-models-minilm-clip-florence-fp32-${{ runner.os }}
           restore-keys: |
+            hf-models-minilm-clip-florence-fp32-
             hf-models-minilm-clip-q8-
 
       - name: Cache incremental index
         uses: actions/cache@v4
         with:
           path: .cache/index
-          key: bookmark-index-${{ runner.os }}-${{ hashFiles('data/bookmarks.json', 'scripts/build-index.mjs', 'scripts/visual-vocab.mjs') }}
+          key: bookmark-index-${{ runner.os }}-${{ hashFiles('data/bookmarks.json', 'scripts/build-index.mjs', 'scripts/visual-vocab.mjs', 'scripts/media-sample.mjs', 'scripts/vlm.mjs', 'scripts/shared.mjs') }}
           restore-keys: |
             bookmark-index-${{ runner.os }}-
+
+      - name: Install ffmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
 
       - name: Install dependencies
         run: npm ci

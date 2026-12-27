@@ -1,12 +1,13 @@
 import "./app.css";
 import { keepResult, scoreDocuments } from "./rank.js";
-import { buildBm25, keywordReasons } from "./tokenize.js";
+import { buildBm25, keywordReasons, splitConcepts } from "./tokenize.js";
 
 const BASE = import.meta.env.BASE_URL;
 const DIMS = 384;
 const VISUAL_DIMS = 512;
 const PAGE_SIZE = 40;
 const THEME_KEY = "bookmark-search-theme";
+const blobUrls = [];
 
 const state = {
   bookmarks: [],
@@ -22,6 +23,8 @@ const state = {
   visualReady: false,
   queryVector: null,
   visualQueryVector: null,
+  conceptVectors: [],
+  visualConceptVectors: [],
   worker: null,
   pending: new Map(),
   nextId: 1,
@@ -99,6 +102,143 @@ function mediaPreview(item) {
   return item.preview_image_url || item.url;
 }
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to the textarea fallback.
+    }
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.left = "-9999px";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
+function renderPosterFallback(bookmark, media) {
+  const itemEl = document.createElement("a");
+  itemEl.className = "media-item";
+  itemEl.href = bookmark.url;
+  itemEl.target = "_blank";
+  itemEl.rel = "noopener noreferrer";
+  const img = document.createElement("img");
+  img.loading = "lazy";
+  img.alt = media.alt_text || "";
+  img.src = mediaPreview(media);
+  img.addEventListener("error", () => {
+    itemEl.remove();
+  });
+  itemEl.append(img);
+  if (media.type === "video" || media.type === "animated_gif") {
+    const badge = document.createElement("span");
+    badge.className = "media-badge";
+    badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
+    itemEl.append(badge);
+  }
+  return itemEl;
+}
+
+async function attachVideoSource(video) {
+  if (video.dataset.ready === "1") return;
+  if (video.dataset.loading === "1") {
+    await new Promise((resolve, reject) => {
+      video.addEventListener("loadeddata", resolve, { once: true });
+      video.addEventListener("error", () => reject(new Error("video failed")), { once: true });
+    });
+    return;
+  }
+  video.dataset.loading = "1";
+  const response = await fetch(video.dataset.src, { referrerPolicy: "no-referrer" });
+  if (!response.ok) throw new Error(`video HTTP ${response.status}`);
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  blobUrls.push(objectUrl);
+  await new Promise((resolve, reject) => {
+    video.addEventListener("loadeddata", resolve, { once: true });
+    video.addEventListener("error", () => reject(new Error("video failed")), { once: true });
+    video.src = objectUrl;
+  });
+  video.dataset.ready = "1";
+}
+
+function renderPlayableMedia(bookmark, media) {
+  const itemEl = document.createElement("div");
+  itemEl.className = "media-item playable";
+  const video = document.createElement("video");
+  video.poster = media.preview_image_url || "";
+  video.playsInline = true;
+  video.setAttribute("playsinline", "");
+  video.setAttribute("referrerpolicy", "no-referrer");
+  video.preload = "none";
+  video.dataset.src = media.url;
+  video.setAttribute("aria-label", media.alt_text || (media.type === "animated_gif" ? "Animated GIF" : "Video"));
+  if (media.type === "animated_gif") {
+    video.loop = true;
+    video.muted = true;
+    video.defaultMuted = true;
+  }
+
+  const fallback = () => {
+    itemEl.replaceWith(renderPosterFallback(bookmark, media));
+  };
+  video.addEventListener("error", () => {
+    if (video.dataset.ready === "1") fallback();
+  });
+
+  itemEl.append(video);
+
+  const overlay = document.createElement("button");
+  overlay.type = "button";
+  overlay.className = media.type === "animated_gif" ? "gif-toggle" : "video-toggle";
+  overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Play GIF" : "Play video");
+  overlay.textContent = "Play";
+  overlay.addEventListener("click", async () => {
+    try {
+      if (video.paused) {
+        overlay.textContent = "Loading…";
+        await attachVideoSource(video);
+        await video.play();
+        overlay.textContent = "Pause";
+        overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Pause GIF" : "Pause video");
+        itemEl.classList.add("playing");
+        if (media.type !== "animated_gif") {
+          video.controls = true;
+          overlay.hidden = true;
+        }
+      } else {
+        video.pause();
+        overlay.hidden = false;
+        overlay.textContent = "Play";
+        overlay.setAttribute("aria-label", media.type === "animated_gif" ? "Play GIF" : "Play video");
+        itemEl.classList.remove("playing");
+      }
+    } catch {
+      fallback();
+    }
+  });
+  itemEl.append(overlay);
+  if (media.type !== "animated_gif") video.controls = false;
+
+  const badge = document.createElement("span");
+  badge.className = "media-badge";
+  badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
+  itemEl.append(badge);
+  return itemEl;
+}
+
 function matchesFilters(doc) {
   if (state.media === "video" && !doc.hasVideo) return false;
   if (state.media === "photo" && !doc.hasPhoto) return false;
@@ -119,6 +259,8 @@ function rankDocuments() {
     visualEmbeddings: state.visualEmbeddings,
     queryVector: state.queryVector,
     visualQueryVector: state.visualQueryVector,
+    conceptVectors: state.conceptVectors,
+    visualConceptVectors: state.visualConceptVectors,
     textReady: Boolean(state.textReady && state.queryVector),
     visualReady: Boolean(state.visualReady && state.visualQueryVector),
     dims: DIMS,
@@ -133,7 +275,10 @@ function rankDocuments() {
     const text = Math.max(0, item.textScore);
     const visual = Math.max(0, item.visualScore);
     const reasons = keywordReasons(query, item.doc.searchText);
-    if (item.tagHits.length && visual >= 0.22) {
+    if (item.conceptHits > 1) {
+      item.reason = `Concepts ${item.conceptHits}/${splitConcepts(query).length}`;
+      if (item.tagHits.length) item.reason += ` · ${item.tagHits.slice(0, 2).join(", ")}`;
+    } else if (item.tagHits.length && visual >= 0.22) {
       item.reason = `Visual · ${item.tagHits.slice(0, 3).join(", ")}`;
     } else if (item.tagHits.length) {
       item.reason = `Visual tags · ${item.tagHits.slice(0, 3).join(", ")}`;
@@ -147,6 +292,8 @@ function rankDocuments() {
         : `Text ${Math.round(text * 100)}%`;
     } else if (reasons.length) {
       item.reason = `Keyword · ${reasons.join(", ")}`;
+    } else if (item.doc.visualCaption && item.searchExact > 0) {
+      item.reason = "Visual caption";
     } else {
       item.reason = item.keyword > 0 ? "Keyword match" : "";
     }
@@ -165,6 +312,7 @@ function rankDocuments() {
         hasVisual: item.hasVisual,
         textReady: Boolean(state.textReady && state.queryVector),
         visualReady: Boolean(state.visualReady && state.visualQueryVector),
+        conceptHits: item.conceptHits,
       }),
     );
     ranked.sort((a, b) => b.score - a.score || new Date(b.bookmark.created_at) - new Date(a.bookmark.created_at));
@@ -313,26 +461,11 @@ function renderCard(item) {
     const grid = document.createElement("div");
     grid.className = `media-grid${bookmark.media.length === 1 ? " single" : ""}`;
     for (const media of bookmark.media.slice(0, 4)) {
-      const itemEl = document.createElement("a");
-      itemEl.className = "media-item";
-      itemEl.href = bookmark.url;
-      itemEl.target = "_blank";
-      itemEl.rel = "noopener noreferrer";
-      const img = document.createElement("img");
-      img.loading = "lazy";
-      img.alt = media.alt_text || "";
-      img.src = mediaPreview(media);
-      img.addEventListener("error", () => {
-        itemEl.remove();
-      });
-      itemEl.append(img);
-      if (media.type === "video" || media.type === "animated_gif") {
-        const badge = document.createElement("span");
-        badge.className = "media-badge";
-        badge.textContent = media.type === "animated_gif" ? "GIF" : "Video";
-        itemEl.append(badge);
+      if ((media.type === "video" || media.type === "animated_gif") && media.url) {
+        grid.append(renderPlayableMedia(bookmark, media));
+      } else {
+        grid.append(renderPosterFallback(bookmark, media));
       }
-      grid.append(itemEl);
     }
     card.append(grid);
   }
@@ -349,18 +482,42 @@ function renderCard(item) {
     card.append(tags);
   }
 
+  if (doc.visualCaption) {
+    const caption = document.createElement("p");
+    caption.className = "visual-caption";
+    caption.textContent = doc.visualCaption.replace(/\s*Visible concepts:.*$/, "").slice(0, 140);
+    if (caption.textContent) card.append(caption);
+  }
+
   const actions = document.createElement("div");
   actions.className = "card-actions";
+  const buttons = document.createElement("div");
+  buttons.className = "card-buttons";
   const open = document.createElement("a");
   open.className = "open-x";
   open.href = bookmark.url;
   open.target = "_blank";
   open.rel = "noopener noreferrer";
   open.textContent = "Open on X";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "copy-link";
+  copy.textContent = "Copy link";
+  copy.setAttribute("aria-label", "Copy link to original post");
+  copy.addEventListener("click", async () => {
+    const ok = await copyText(bookmark.url);
+    copy.textContent = ok ? "Copied!" : "Copy failed";
+    copy.classList.toggle("copied", ok);
+    window.setTimeout(() => {
+      copy.textContent = "Copy link";
+      copy.classList.remove("copied");
+    }, 1400);
+  });
+  buttons.append(open, copy);
   const match = document.createElement("div");
   match.className = "match";
   match.textContent = reason || "";
-  actions.append(open, match);
+  actions.append(buttons, match);
   card.append(actions);
   return card;
 }
@@ -368,6 +525,8 @@ function renderCard(item) {
 function renderResults() {
   state.ranked = rankDocuments();
   const visible = state.ranked.slice(0, state.visibleCount);
+  for (const url of blobUrls) URL.revokeObjectURL(url);
+  blobUrls.length = 0;
   els.results.innerHTML = "";
   const frag = document.createDocumentFragment();
   for (const item of visible) frag.append(renderCard(item));
@@ -402,17 +561,38 @@ async function updateQueryVectors() {
   if (!query) {
     state.queryVector = null;
     state.visualQueryVector = null;
+    state.conceptVectors = [];
+    state.visualConceptVectors = [];
     return;
   }
+  const concepts = splitConcepts(query);
   if (state.textReady) {
     const result = await workerCall("embed-text", query);
     if (state.query.trim() !== query) return;
     state.queryVector = Float32Array.from(result.vector);
+    const conceptVectors = [];
+    if (concepts.length > 1) {
+      for (const concept of concepts) {
+        const embedded = await workerCall("embed-text", concept);
+        if (state.query.trim() !== query) return;
+        conceptVectors.push(Float32Array.from(embedded.vector));
+      }
+    }
+    state.conceptVectors = conceptVectors;
   }
   if (state.visualReady) {
     const result = await workerCall("embed-visual", query);
     if (state.query.trim() !== query) return;
     state.visualQueryVector = Float32Array.from(result.vector);
+    const visualConceptVectors = [];
+    if (concepts.length > 1) {
+      for (const concept of concepts) {
+        const embedded = await workerCall("embed-visual", concept);
+        if (state.query.trim() !== query) return;
+        visualConceptVectors.push(Float32Array.from(embedded.vector));
+      }
+    }
+    state.visualConceptVectors = visualConceptVectors;
   }
 }
 
@@ -480,12 +660,12 @@ async function startModels() {
     state.textReady = true;
     setPill("pill-loading", "Loading visual…");
     await updateQueryVectors();
-    renderResults();
+    if (state.query.trim()) renderResults();
     await workerCall("load-visual");
     state.visualReady = true;
     setPill("pill-ready", "Search ready");
     await updateQueryVectors();
-    renderResults();
+    if (state.query.trim()) renderResults();
   } catch (error) {
     if (state.textReady) setPill("pill-ready", "Text search ready");
     else setPill("pill-loading", "Keyword search only");
