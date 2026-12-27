@@ -52,9 +52,13 @@ function conciseCaption(value) {
 }
 
 function looksLikeReadableOcr(text) {
-  const words = text.match(/[A-Za-z]{4,}/g) || [];
-  const letters = (text.match(/[A-Za-z]/g) || []).length;
-  return words.length >= 3 && letters >= 16;
+  const words = text.toLowerCase().match(/[a-z]{3,}/g) || [];
+  const spaces = (text.match(/\s/g) || []).length;
+  if (words.length < 4 || spaces < 3) return false;
+  const long = words.filter((word) => word.length > 14).length;
+  if (long / words.length > 0.25) return false;
+  const vowels = words.filter((word) => /[aeiou]/.test(word)).length;
+  return vowels / words.length > 0.6;
 }
 
 function cleanOcr(value) {
