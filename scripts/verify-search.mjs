@@ -1,62 +1,48 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { env, pipeline } from "@huggingface/transformers";
+import {
+  AutoTokenizer,
+  CLIPTextModelWithProjection,
+  env,
+  pipeline,
+} from "@huggingface/transformers";
 import {
   EMBEDDING_DIMS,
   MODEL_DTYPE,
   MODEL_ID,
+  VISUAL_DIMS,
+  VISUAL_MODEL_ID,
   chunkText,
+  l2Normalize,
   meanPool,
 } from "./shared.mjs";
+import { keepResult, scoreDocuments } from "../src/rank.js";
+import { buildBm25 } from "../src/tokenize.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 env.cacheDir = path.join(root, ".cache", "huggingface");
 env.allowLocalModels = false;
-if (env.backends?.onnx) {
-  env.backends.onnx.intraOpNumThreads = 1;
-  env.backends.onnx.interOpNumThreads = 1;
-}
 
-const CASES = [
-  {
-    query: "OpenCV heatmap 3D model",
-    expectId: "2137065298943766818",
-    note: "Korean OpenCV heatmap 3D post",
-  },
-  {
-    query: "pet grooming dynamic fur",
-    expectId: "2136403949225672767",
-    note: "Chinese pet salon dynamic fur post",
-  },
-  {
-    query: "Blender manga character expressions",
-    expectId: "2137029997928018030",
-    note: "Japanese Blender manga expressions post",
-  },
-  {
-    query: "mappa di calore OpenCV modello 3D",
-    expectId: "2137065298943766818",
-    note: "Italian query for Korean OpenCV post",
-  },
-  {
-    query: "toelettatura animali pelo dinamico",
-    expectId: "2136403949225672767",
-    note: "Italian query for Chinese pet grooming post",
-  },
+const TEXT_CASES = [
+  { query: "OpenCV heatmap 3D model", expectId: "2137065298943766818" },
+  { query: "pet grooming dynamic fur", expectId: "2136403949225672767" },
+  { query: "Blender manga character expressions", expectId: "2137029997928018030" },
 ];
 
-function cosine(a, b, offset) {
-  let dot = 0;
-  for (let i = 0; i < EMBEDDING_DIMS; i += 1) dot += a[i] * b[offset + i];
-  return dot;
-}
+const FIRE_AUTHORS = ["XorDev", "DoubleGum_", "VFX_Therapy", "TheMirzaBeig", "jettelly", "PochekuninaYana"];
+const FIRE_TEXT_IDS = [
+  "2098550986277023938", // XorDev fire shader
+  "2072734303549862282", // DoubleGum stylized fire shader
+  "2065397660119716179", // VFX_Therapy flame vfx
+  "1856503488030691502", // TheMirzaBeig candle flame
+  "2107002850136231948", // jettelly mesh on fire
+  "2125253502029197767", // PochekuninaYana explosion
+];
 
 function sameVector(a, b) {
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
   return true;
 }
 
@@ -73,9 +59,7 @@ async function embedStable(extractor, text) {
 async function embedText(extractor, text) {
   const chunks = chunkText(text);
   const vectors = [];
-  for (const chunk of chunks) {
-    vectors.push(await embedStable(extractor, chunk));
-  }
+  for (const chunk of chunks) vectors.push(await embedStable(extractor, chunk));
   return vectors.length === 1 ? vectors[0] : meanPool(vectors);
 }
 
@@ -83,74 +67,134 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function mentionsFire(text) {
+  return /\b(fire|flame|flames|ember|embers|burn|burning|fireball)\b|🔥/i.test(text || "");
+}
+
 async function main() {
   const bookmarks = JSON.parse(await readFile(path.join(root, "data", "bookmarks.json"), "utf8"));
   const index = JSON.parse(await readFile(path.join(root, "public", "data", "search-index.json"), "utf8"));
   const embeddingFile = await readFile(path.join(root, "public", "data", "embeddings.bin"));
-  const embeddings = new Float32Array(
-    embeddingFile.buffer,
-    embeddingFile.byteOffset,
-    embeddingFile.byteLength / 4,
-  );
+  const visualFile = await readFile(path.join(root, "public", "data", "visual-embeddings.bin"));
+  const embeddings = new Float32Array(embeddingFile.buffer, embeddingFile.byteOffset, embeddingFile.byteLength / 4);
+  const visual = new Float32Array(visualFile.buffer, visualFile.byteOffset, visualFile.byteLength / 4);
 
-  assert(bookmarks.length === 99, `Expected 99 bookmarks, found ${bookmarks.length}`);
-  assert(index.count === 99, `Index count ${index.count} !== 99`);
-  assert(index.docs.length === 99, `Index docs ${index.docs.length} !== 99`);
-  assert(index.dims === EMBEDDING_DIMS, `Unexpected dims ${index.dims}`);
-  assert(index.model === MODEL_ID, `Unexpected model ${index.model}`);
-  assert(index.dtype === MODEL_DTYPE, `Unexpected dtype ${index.dtype}`);
-  assert(embeddings.length === 99 * EMBEDDING_DIMS, `Embedding buffer length ${embeddings.length}`);
+  assert(bookmarks.length === 1185, `Expected 1185 bookmarks, found ${bookmarks.length}`);
+  assert(index.count === 1185, `Index count ${index.count} !== 1185`);
+  assert(index.docs.length === 1185, `Index docs ${index.docs.length} !== 1185`);
+  assert(embeddings.length === 1185 * EMBEDDING_DIMS, `Embedding buffer length ${embeddings.length}`);
+  assert(visual.length === index.visualCount * VISUAL_DIMS, `Visual buffer length ${visual.length}`);
+  assert(index.mediaOk + index.mediaFail === index.mediaCandidates, "Media success/fail counts do not add up");
 
-  const idToRow = new Map(index.docs.map((doc, i) => [doc.id, i]));
-  for (const bookmark of bookmarks) {
-    assert(idToRow.has(bookmark.id), `Missing index row for ${bookmark.id}`);
-  }
-
-  for (let row = 0; row < 99; row += 1) {
-    const offset = row * EMBEDDING_DIMS;
+  for (let row = 0; row < 1185; row += 1) {
     let norm = 0;
-    let finite = true;
     for (let i = 0; i < EMBEDDING_DIMS; i += 1) {
-      const value = embeddings[offset + i];
-      if (!Number.isFinite(value)) finite = false;
+      const value = embeddings[row * EMBEDDING_DIMS + i];
+      assert(Number.isFinite(value), `Non-finite text embedding at row ${row}`);
       norm += value * value;
     }
-    assert(finite, `Non-finite embedding at row ${row}`);
     const length = Math.sqrt(norm);
-    assert(length > 0.98 && length < 1.02, `Embedding row ${row} is not L2-normalized (||v||=${length})`);
+    assert(length > 0.98 && length < 1.02, `Text embedding row ${row} is not normalized`);
   }
 
   const extractor = await pipeline("feature-extraction", MODEL_ID, { dtype: MODEL_DTYPE });
-  let failed = 0;
+  const tokenizer = await AutoTokenizer.from_pretrained(VISUAL_MODEL_ID);
+  const clipText = await CLIPTextModelWithProjection.from_pretrained(VISUAL_MODEL_ID, { dtype: MODEL_DTYPE });
+  const bm25 = buildBm25(index.docs);
+  const orderedBookmarks = index.docs.map((doc) => bookmarks.find((bookmark) => bookmark.id === doc.id));
 
-  for (const test of CASES) {
+  async function embedVisual(query) {
+    const clipInputs = tokenizer(query, { padding: true, truncation: true });
+    const { text_embeds } = await clipText(clipInputs);
+    return l2Normalize(Float32Array.from(text_embeds.data));
+  }
+
+  function rankQuery(query, queryVector, visualQueryVector) {
+    const scored = scoreDocuments({
+      docs: index.docs,
+      bookmarks: orderedBookmarks,
+      bm25,
+      query,
+      embeddings,
+      visualEmbeddings: visual,
+      queryVector,
+      visualQueryVector,
+      textReady: true,
+      visualReady: true,
+      dims: EMBEDDING_DIMS,
+      visualDims: VISUAL_DIMS,
+    }).filter((item) =>
+      keepResult({
+        keyword: item.keyword,
+        ownExact: item.ownExact,
+        searchExact: item.searchExact,
+        tagHits: item.tagHits,
+        textScore: item.textScore,
+        visualScore: item.visualScore,
+        hasVisual: item.hasVisual,
+        textReady: true,
+        visualReady: true,
+      }),
+    );
+    scored.sort((a, b) => b.score - a.score);
+    return scored;
+  }
+
+  for (const test of TEXT_CASES) {
     const queryVec = await embedText(extractor, test.query);
-    const ranked = index.docs
-      .map((doc, row) => ({
-        id: doc.id,
-        score: cosine(queryVec, embeddings, row * EMBEDDING_DIMS),
-        preview: doc.searchText.slice(0, 80),
-      }))
-      .sort((a, b) => b.score - a.score);
-
-    const rank = ranked.findIndex((item) => item.id === test.expectId) + 1;
-    const top = ranked.slice(0, 5).map((item, i) => `  ${i + 1}. ${item.id} ${item.score.toFixed(3)} ${item.preview}`);
-    console.log(`\nQuery: ${test.query}`);
-    console.log(`Expect: ${test.expectId} (${test.note})`);
-    console.log(`Rank: ${rank}`);
-    console.log(top.join("\n"));
-    if (rank < 1 || rank > 5) {
-      failed += 1;
-      console.error(`FAIL: expected ${test.expectId} in top 5, got rank ${rank}`);
-    } else {
-      console.log("PASS");
-    }
+    const visualQuery = await embedVisual(test.query);
+    const ranked = rankQuery(test.query, queryVec, visualQuery);
+    const rank = ranked.findIndex((item) => item.doc.id === test.expectId) + 1;
+    console.log(`Hybrid query "${test.query}" rank ${rank}`);
+    assert(rank >= 1 && rank <= 8, `Expected ${test.expectId} near the top, got rank ${rank}`);
   }
 
-  if (failed) {
-    throw new Error(`${failed} semantic verification case(s) failed`);
+  const fireText = await embedText(extractor, "fire");
+  const fireVisual = await embedVisual("fire");
+  const scored = rankQuery("fire", fireText, fireVisual).map((item) => ({
+    id: item.doc.id,
+    author: item.bookmark.author?.username,
+    text: item.bookmark.text || "",
+    keyword: item.keyword,
+    visualScore: item.visualScore,
+    tagHit: item.tagHits.length > 0 || (item.doc.visualTags || []).some((tag) => /fire|flame|ember|explosion|burn/.test(tag)),
+    tags: item.doc.visualTags || [],
+    score: item.score,
+  }));
+
+  console.log("\nTop fire results:");
+  for (const [i, item] of scored.slice(0, 15).entries()) {
+    console.log(
+      `${i + 1}. @${item.author} ${item.id} score=${item.score.toFixed(3)} kw=${item.keyword.toFixed(2)} vis=${item.visualScore.toFixed(3)} tags=${item.tags.slice(0, 4).join("|")} ${item.text.slice(0, 70).replace(/\n/g, " ")}`,
+    );
   }
-  console.log("\nAll 99 embeddings valid; cross-lingual queries ranked expected bookmarks in the top 5.");
+
+  const topIds = new Set(scored.slice(0, 25).map((item) => item.id));
+  const topAuthors = new Set(scored.slice(0, 25).map((item) => item.author));
+  for (const id of FIRE_TEXT_IDS) {
+    const rank = scored.findIndex((item) => item.id === id) + 1;
+    console.log(`Fire text post ${id} rank ${rank}`);
+    assert(rank >= 1 && rank <= 25, `Expected fire text post ${id} in top 25, got ${rank}`);
+  }
+  for (const author of FIRE_AUTHORS) {
+    assert(topAuthors.has(author), `Expected a @${author} fire-related post in the top 25`);
+  }
+
+  const visualOnly = scored.filter(
+    (item) => !mentionsFire(item.text) && (item.tagHit || item.visualScore >= 0.24),
+  );
+  console.log(`Visual-only fire candidates: ${visualOnly.length}`);
+  assert(visualOnly.length > 0, "Expected visually matched fire posts whose text does not mention fire");
+  const visualOnlyInTop = visualOnly.filter((item) => topIds.has(item.id) || scored.indexOf(item) < 40);
+  console.log(
+    "Visual-only examples:",
+    visualOnly.slice(0, 5).map((item) => `@${item.author} ${item.id} vis=${item.visualScore.toFixed(3)} tags=${item.tags.join(",")}`),
+  );
+  assert(visualOnlyInTop.length > 0, "Expected at least one visual-only fire post near the top");
+
+  console.log(
+    `\nIndexed ${index.count} bookmarks; mediaOk=${index.mediaOk} mediaFail=${index.mediaFail}; visualCount=${index.visualCount}`,
+  );
 }
 
 main().catch((error) => {

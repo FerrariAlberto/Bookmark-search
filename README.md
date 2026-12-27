@@ -1,18 +1,18 @@
 # Bookmark Search
 
-Static, mobile-first PWA for searching [Alberto's X bookmarks](https://ferrarialberto.github.io/Bookmark-search/) by meaning, including vague English or Italian queries against Japanese, Korean, Chinese, and English posts.
+Static, mobile-first PWA for searching [Alberto's X bookmarks](https://ferrarialberto.github.io/Bookmark-search/) by meaning and by what the images actually show.
 
 The site is fully static: no API keys, no backend. GitHub Pages hosts the built files under `/Bookmark-search/`.
 
 ## Architecture
 
 1. `data/bookmarks.json` is the single source of truth (exported X bookmarks).
-2. `scripts/build-index.mjs` reads that file, builds a searchable text field from `text`, `quoted_post`, link titles/descriptions, author name/username, and hashtags, then computes L2-normalized sentence embeddings with the quantized multilingual model `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (`dtype: q8`) via `@huggingface/transformers`.
-3. The build writes a compact index to `public/data/` (`search-index.json` + `embeddings.bin`) and copies `bookmarks.json` beside it.
-4. The browser loads the index immediately and runs BM25/fuzzy keyword search on first paint. In the background it loads the same quantized model with Transformers.js (cached by the browser after the first visit), embeds the query, and re-ranks with a hybrid score: cosine similarity plus a keyword boost.
-5. A service worker caches the app shell and bookmark index so the installed Android PWA opens quickly.
-
-Rebuilds are deterministic: the same `data/bookmarks.json` produces the same document order, source hash, and embedding matrix. Quantized CPU inference is repeated until two consecutive vectors match, which keeps rebuilds stable.
+2. `scripts/build-index.mjs` rebuilds the search index from that file:
+   - multilingual text embeddings with `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (`q8`)
+   - visual embeddings and zero-shot `visual_tags` with `Xenova/clip-vit-base-patch32` (`q8`) for photo URLs and video/GIF thumbnails
+3. Incremental caches live in `.cache/index/` and `data/index-cache/`, keyed by bookmark `id` plus text/media hashes. Unchanged bookmarks are reused, so adding one new bookmark only embeds that item.
+4. The browser loads the index immediately and runs BM25/fuzzy keyword search across post text, quotes, links, hashtags, alt text, and visual tags. In the background it loads the same quantized text and CLIP text models, then re-ranks with a hybrid score.
+5. Results are paginated 40 cards at a time. A service worker caches the app shell and index.
 
 ## Run locally
 
@@ -25,7 +25,7 @@ npm run preview
 
 Open `http://localhost:4173/Bookmark-search/`.
 
-Keyword search works before the ~100 MB quantized model finishes downloading. After the status pill says **Semantic ready**, queries are re-ranked semantically.
+Keyword search, including visual tags, works before the models finish downloading. After the status pill says **Search ready**, queries are re-ranked with text and visual similarity.
 
 To rebuild only the index after editing bookmarks:
 
@@ -34,17 +34,19 @@ npm run index
 npm run verify:index
 ```
 
+A second `npm run index` should reuse the cache and finish in a few seconds.
+
 ## Enable GitHub Pages
 
 1. Open the repository **Settings → Pages**.
 2. Set **Source** to **GitHub Actions**.
 3. Push to `main` (or run the **Deploy GitHub Pages** workflow manually).
 
-The workflow `.github/workflows/deploy-pages.yml` installs dependencies, caches the Hugging Face model directory, rebuilds the embedding index from `data/bookmarks.json`, builds the static site, and deploys with `actions/configure-pages`, `actions/upload-pages-artifact`, and `actions/deploy-pages`.
+The workflow `.github/workflows/deploy-pages.yml` installs dependencies, caches the Hugging Face models and incremental index, rebuilds from `data/bookmarks.json`, builds the static site, and deploys with `actions/configure-pages`, `actions/upload-pages-artifact`, and `actions/deploy-pages`. It runs only on pushes to `main` and `workflow_dispatch`.
 
 ## Updating bookmarks
 
-Replace or regenerate `data/bookmarks.json` and push to `main`. The Pages workflow rebuilds embeddings from that file and redeploys. No other index files need to be edited by hand.
+Replace or regenerate `data/bookmarks.json` and push to `main`. The Pages workflow rebuilds only new or changed bookmarks and redeploys.
 
 ## Verification
 
@@ -52,8 +54,7 @@ Replace or regenerate `data/bookmarks.json` and push to `main`. The Pages workfl
 npm run build
 npm run verify:index
 npm run preview
-# in another terminal, with Chrome available:
 npm run verify:browser
 ```
 
-`verify:index` checks that all 99 bookmarks have valid normalized embeddings and that cross-lingual queries such as “OpenCV heatmap 3D model”, “pet grooming dynamic fur”, and “Blender manga character expressions” rank the matching Korean, Chinese, and Japanese posts near the top.
+`verify:index` checks that all bookmarks have valid embeddings and that queries such as “fire”, “OpenCV heatmap 3D model”, and “pet grooming dynamic fur” rank the expected posts near the top.

@@ -1,7 +1,10 @@
 export const MODEL_ID = "Xenova/paraphrase-multilingual-MiniLM-L12-v2";
 export const MODEL_DTYPE = "q8";
 export const EMBEDDING_DIMS = 384;
-export const INDEX_VERSION = 1;
+export const INDEX_VERSION = 2;
+export const VISUAL_MODEL_ID = "Xenova/clip-vit-base-patch32";
+export const VISUAL_DIMS = 512;
+export const PAGE_SIZE = 40;
 
 const HASHTAG_RE = /#([\p{L}\p{N}_]+)/gu;
 
@@ -39,7 +42,23 @@ export function bookmarkSearchText(bookmark) {
   for (const media of bookmark.media || []) {
     if (media.alt_text) parts.push(media.alt_text);
   }
+  if (bookmark.visual_tags?.length) parts.push(bookmark.visual_tags.join(" "));
   return parts.join("\n").replace(/\s+/g, " ").trim();
+}
+
+export function mediaPreviewUrl(bookmark) {
+  for (const media of bookmark.media || []) {
+    if (media.type === "photo" && media.url) return media.url;
+  }
+  for (const media of bookmark.media || []) {
+    if (media.preview_image_url) return media.preview_image_url;
+    if (media.url && media.type !== "video") return media.url;
+  }
+  return "";
+}
+
+export function contentHash(text) {
+  return text;
 }
 
 export function mediaFlags(bookmark) {
