@@ -1,0 +1,80 @@
+name: Import X Bookmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      import_file:
+        description: Optional path such as imports/new-bookmarks.json
+        required: false
+        type: string
+      json_or_urls:
+        description: Paste X post URLs, tweet IDs, or a small JSON export
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "imports/*.json"
+      - "imports/**/*.json"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: import-bookmarks
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Import bookmarks
+        id: import
+        env:
+          IMPORT_FILE: ${{ github.event.inputs.import_file }}
+          JSON_OR_URLS: ${{ github.event.inputs.json_or_urls }}
+        run: |
+          set -euo pipefail
+          args=(python3 scripts/import_bookmarks.py)
+          processed=()
+          if [[ -n "${IMPORT_FILE}" ]]; then
+            args+=(--input "${IMPORT_FILE}")
+            processed+=("${IMPORT_FILE}")
+          elif [[ -z "${JSON_OR_URLS}" ]]; then
+            shopt -s nullglob globstar
+            for file in imports/*.json imports/**/*.json; do
+              args+=(--input "${file}")
+              processed+=("${file}")
+            done
+          fi
+          if [[ -n "${JSON_OR_URLS}" ]]; then
+            args+=(--text "${JSON_OR_URLS}")
+          fi
+          summary="$("${args[@]}")"
+          echo "${summary}"
+          added="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["added"])' "${summary}")"
+          echo "added=${added}" >> "${GITHUB_OUTPUT}"
+          printf '%s\n' "${processed[@]}" > /tmp/processed-imports.txt
+
+      - name: Commit new bookmarks
+        if: steps.import.outputs.added != '0'
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            [[ -n "${file}" && -f "${file}" ]] && git rm -f -- "${file}"
+          done < /tmp/processed-imports.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/bookmarks.json imports
+          git commit -m "Import new X bookmarks"
+          git push origin HEAD:main
+
+      - name: Deploy GitHub Pages
+        if: steps.import.outputs.added != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run deploy-pages.yml --ref main
