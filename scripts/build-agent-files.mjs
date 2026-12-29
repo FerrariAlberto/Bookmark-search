@@ -2,6 +2,7 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bookmarkSearchText, detectTopics } from "./shared.mjs";
+import { querySynonyms, uniqueTokens } from "../src/tokenize.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = "https://ferrarialberto.github.io/Bookmark-search";
@@ -31,6 +32,102 @@ function compactRecord(bookmark, visual) {
 
 function monthOf(record) {
   return record.created_at.slice(0, 7);
+}
+
+const TERM_LIMIT = 48000;
+
+function isAsciiToken(token) {
+  return /^[a-z0-9]+$/.test(token);
+}
+
+function termBucket(token) {
+  if (isAsciiToken(token)) {
+    return token.length === 1 ? `ascii/${token}` : `ascii/${token.slice(0, 2)}`;
+  }
+  return `u/${token.codePointAt(0).toString(16)}`;
+}
+
+function termChildKey(token, bucket) {
+  if (bucket.startsWith("ascii/")) {
+    const prefix = bucket.slice("ascii/".length);
+    return token.length > prefix.length ? token[prefix.length] : "_";
+  }
+  const chars = [...token];
+  const depth = bucket.split("/").length - 1;
+  return chars.length > depth ? chars[depth].codePointAt(0).toString(16) : "_";
+}
+
+function recordSearchText(record) {
+  return [
+    record.text,
+    record.author,
+    record.author_name,
+    record.visual_caption,
+    (record.visual_tags || []).join(" "),
+    record.visual_ocr,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function writeTermIndex(records) {
+  const postings = new Map();
+  for (const record of records) {
+    for (const token of uniqueTokens(recordSearchText(record))) {
+      if (!postings.has(token)) postings.set(token, []);
+      postings.get(token).push([record.id, monthOf(record)]);
+    }
+  }
+
+  const buckets = new Map();
+  for (const [token, hits] of postings) {
+    const bucket = termBucket(token);
+    if (!buckets.has(bucket)) buckets.set(bucket, {});
+    buckets.get(bucket)[token] = hits;
+  }
+
+  const written = [];
+  async function writeBucket(bucket, tokens) {
+    const rel = `agent/terms/${bucket}.json`;
+    const file = path.join(root, "public", rel);
+    await mkdir(path.dirname(file), { recursive: true });
+    const body = `${JSON.stringify({ tokens })}\n`;
+    if (Buffer.byteLength(body) <= TERM_LIMIT || Object.keys(tokens).length === 1) {
+      await writeFile(file, body);
+      written.push({ path: rel, bytes: Buffer.byteLength(body) });
+      return;
+    }
+    const children = {};
+    for (const [token, hits] of Object.entries(tokens)) {
+      const key = termChildKey(token, bucket);
+      if (!children[key]) children[key] = {};
+      children[key][token] = hits;
+    }
+    const files = {};
+    for (const key of Object.keys(children).sort()) {
+      const childBucket = `${bucket}/${key}`;
+      files[key] = `agent/terms/${childBucket}.json`;
+      await writeBucket(childBucket, children[key]);
+    }
+    const splitBody = `${JSON.stringify({ split: true, files })}\n`;
+    await writeFile(file, splitBody);
+    written.push({ path: rel, bytes: Buffer.byteLength(splitBody) });
+  }
+
+  for (const bucket of [...buckets.keys()].sort()) {
+    await writeBucket(bucket, buckets.get(bucket));
+  }
+
+  const synonyms = querySynonyms();
+  const synonymsRel = "agent/synonyms.json";
+  const synonymsBytes = await writeJson(path.join(root, "public", synonymsRel), synonyms);
+  return {
+    tokenCount: postings.size,
+    fileCount: written.length,
+    maxBytes: written.reduce((max, file) => Math.max(max, file.bytes), 0),
+    synonyms: { path: synonymsRel, bytes: synonymsBytes },
+    postings,
+  };
 }
 
 async function readJson(file) {
@@ -182,11 +279,14 @@ export async function buildAgentFiles({ bookmarks, visuals } = {}) {
     });
   }
 
+  const terms = await writeTermIndex(records);
+
   const files = {
     full: { path: "agent/bookmarks.jsonl", bytes: await fileBytes(fullPath), records: records.length },
     topics: { path: "agent/topics.json", bytes: await fileBytes(topicsPath) },
     authors: { path: "agent/authors.json", bytes: await fileBytes(authorsPath) },
     visual: visualEntries,
+    synonyms: terms.synonyms,
   };
 
   const manifest = {
@@ -208,6 +308,13 @@ export async function buildAgentFiles({ bookmarks, visuals } = {}) {
     topics: { ...files.topics, url: absolute(files.topics.path), ids: Object.keys(sortedTopics) },
     authors: { ...files.authors, url: absolute(files.authors.path) },
     visual: files.visual,
+    synonyms: { ...files.synonyms, url: absolute(files.synonyms.path) },
+    terms: {
+      token_count: terms.tokenCount,
+      file_count: terms.fileCount,
+      max_bytes: terms.maxBytes,
+      path_rule: "ASCII tokens use agent/terms/ascii/<first two characters>.json, or agent/terms/ascii/<token>.json for a one-character token. Other tokens use agent/terms/u/<hex of the first character>.json. If a file has split=true, fetch files[next], where next is the following character, or the hex of that character for a non-ASCII token, or _ when the token ends.",
+    },
   };
   const manifestPath = path.join(outDir, "manifest.json");
   await writeJson(manifestPath, manifest);
@@ -221,6 +328,7 @@ export async function buildAgentFiles({ bookmarks, visuals } = {}) {
     visual: files.visual,
     visualCount: visualLines.length,
     months: monthEntries,
+    terms,
   });
   const llmsPath = path.join(root, "public", "llms.txt");
   await writeFile(llmsPath, llms);
@@ -229,7 +337,8 @@ export async function buildAgentFiles({ bookmarks, visuals } = {}) {
   return { count: records.length, months: monthEntries.length };
 }
 
-function renderLlms({ count, manifestBytes, fullBytes, topicsBytes, authorsBytes, visual, visualCount, months }) {
+function renderLlms({ count, manifestBytes, fullBytes, topicsBytes, authorsBytes, visual, visualCount, months, terms }) {
+  const example = workedExample(terms.postings);
   const monthLines = months
     .map((month) => `- ${month.url} (${month.bytes} bytes, ${month.count} bookmarks, ${month.month})`)
     .join("\n");
@@ -246,6 +355,8 @@ This file describes the agent-readable files published with the Bookmark Search 
 - ${SITE}/agent/bookmarks.jsonl (${fullBytes} bytes, ${count} records): one JSON record per line for the full collection
 - ${SITE}/agent/topics.json (${topicsBytes} bytes): topic id to bookmark ids and months
 - ${SITE}/agent/authors.json (${authorsBytes} bytes): author username to bookmark ids and months
+- ${SITE}/agent/synonyms.json (${terms.synonyms.bytes} bytes): word synonyms used by the site search
+- keyword files under ${SITE}/agent/terms/ (${terms.fileCount} files, ${terms.tokenCount} tokens, largest ${terms.maxBytes} bytes)
 - visual caption files (${visualCount} records total), split by year:
 ${visual.map((entry) => `  - ${entry.url} (${entry.bytes} bytes, ${entry.records} records, ${entry.year})`).join("\n")}
 
@@ -277,6 +388,18 @@ Do not download the full collection unless you need every record.
 2. Topic: fetch ${SITE}/agent/topics.json, read the ids and months for that topic, then fetch only those month files and keep the matching ids. Topic ids are \`ai\`, \`3d\`, \`animation\`, \`gamedev\`, \`rendering\`, and \`other\`.
 3. Author: fetch ${SITE}/agent/authors.json, look up the username, then fetch only the listed month files.
 4. Visual content: fetch the year files under ${SITE}/agent/visual/ and scan captions, tags, and OCR. Then fetch the month files named on the matching lines if you also need the post text.
+5. Any word or phrase: use the keyword files. This matches words, not meaning.
+
+Keyword lookup:
+
+1. Lowercase the query. Split Latin letters and digits into tokens. Split Han, Hiragana, Katakana, and Hangul into each full run, each character, and each adjacent character pair. This is the same tokenizer the site uses.
+2. For an ASCII token, fetch ${SITE}/agent/terms/ascii/ followed by the first two characters and \`.json\`. A one-character ASCII token uses that character alone. For any other token, fetch ${SITE}/agent/terms/u/ followed by the hex code of the first character and \`.json\`.
+3. If the file contains \`split: true\`, fetch the child named in \`files\`. The child key is the next character of an ASCII token, the hex code of the next character of a non-ASCII token, or \`_\` when the token has no next character. Repeat if that child is also split.
+4. Read the token's entries from the \`tokens\` object. Each entry is \`[id, month]\`. The month file is ${SITE}/agent/months/<month>.json.
+5. For two words, look up each token and keep ids that appear in every list.
+6. If a word has no hits, fetch ${SITE}/agent/synonyms.json and try the listed synonyms. Synonyms are still word matches, not meaning matches.
+
+${example}
 
 Month files are the record chunks. Every bookmark id appears in exactly one month file and in the manifest.
 
@@ -285,6 +408,24 @@ Month files are the record chunks. Every bookmark id appears in exactly one mont
 - ${SITE}/: the human search page for the same collection
 - ${SITE}/data/bookmarks.json: the original public export, larger than the compact agent records
 `;
+}
+
+function workedExample(postings) {
+  const water = postings.get("water") || [];
+  const shader = postings.get("shader") || [];
+  const shaderIds = new Set(shader.map((entry) => entry[0]));
+  const both = water.filter((entry) => shaderIds.has(entry[0]));
+  const japanese = [...postings.keys()].find((token) => token === "表情") || [...postings.keys()].find((token) => /[\u3040-\u30ff\u4e00-\u9fff]{2}/.test(token));
+  const japaneseHits = japanese ? postings.get(japanese) || [] : [];
+  const japanesePath = japanese ? `agent/terms/${termBucket(japanese)}.json` : "";
+  return `Worked example for "water shader":
+- Tokens are \`water\` and \`shader\`.
+- Fetch ${SITE}/agent/terms/ascii/wa.json and read \`tokens.water\` (${water.length} ids).
+- Fetch ${SITE}/agent/terms/ascii/sh.json. If that file is split, fetch the child for the next letter \`a\`. Read \`tokens.shader\` (${shader.length} ids).
+- Keep ids present in both lists (${both.length} ids), then fetch those month files if you need the post text.
+- To try synonyms, read ${SITE}/agent/synonyms.json. \`water\` lists words such as \`fluid\` and \`ocean\`; \`shader\` lists words such as \`material\`. Look those words up the same way and union the ids if you want a broader word match.
+- Japanese example: \`${japanese || "表情"}\` is looked up at ${SITE}/${japanesePath} and currently matches ${japaneseHits.length} bookmarks.
+- These steps match stored words. They do not search by meaning.`;
 }
 
 const invokedDirectly = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;

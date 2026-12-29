@@ -110,6 +110,17 @@ export function splitConcepts(query) {
   return (parts.length ? parts : [raw]).slice(0, 4);
 }
 
+export function querySynonyms() {
+  const synonyms = {};
+  for (const [token, aliases] of Object.entries(QUERY_ALIASES)) {
+    synonyms[token] = [...new Set([...(synonyms[token] || []), ...aliases.flatMap((alias) => tokenize(alias))])];
+  }
+  for (const [token, aliases] of SYNONYM_LOOKUP.entries()) {
+    synonyms[token] = [...new Set([...(synonyms[token] || []), ...aliases.filter((alias) => alias !== token)])];
+  }
+  return synonyms;
+}
+
 export function expandQueryTokens(query) {
   const tokens = tokenize(query);
   const extra = [];
