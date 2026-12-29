@@ -81,7 +81,7 @@ async function main() {
     }
   });
 
-  await page.goto(`http://127.0.0.1:${PORT}${BASE}`, { waitUntil: "networkidle" });
+  await page.goto(`http://127.0.0.1:${PORT}${BASE}`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".card");
   const initialCount = await page.locator(".card").count();
   if (initialCount !== 40) throw new Error(`Expected 40 paginated cards, found ${initialCount}`);

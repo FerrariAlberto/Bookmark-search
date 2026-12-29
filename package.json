@@ -6,6 +6,7 @@
   "description": "Static multilingual semantic search PWA for X bookmarks",
   "scripts": {
     "index": "node scripts/build-index.mjs",
+    "agent-files": "node scripts/build-agent-files.mjs",
     "dev": "node scripts/build-index.mjs && vite",
     "build": "node scripts/generate-icons.mjs && node scripts/build-index.mjs && vite build",
     "preview": "vite preview",
