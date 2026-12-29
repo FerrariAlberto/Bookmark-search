@@ -79,10 +79,9 @@ async function main() {
   const embeddings = new Float32Array(embeddingFile.buffer, embeddingFile.byteOffset, embeddingFile.byteLength / 4);
   const visual = new Float32Array(visualFile.buffer, visualFile.byteOffset, visualFile.byteLength / 4);
 
-  assert(bookmarks.length === 1185, `Expected 1185 bookmarks, found ${bookmarks.length}`);
-  assert(index.count === 1185, `Index count ${index.count} !== 1185`);
-  assert(index.docs.length === 1185, `Index docs ${index.docs.length} !== 1185`);
-  assert(embeddings.length === 1185 * EMBEDDING_DIMS, `Embedding buffer length ${embeddings.length}`);
+  assert(bookmarks.length === index.count, `Bookmark count ${bookmarks.length} !== index count ${index.count}`);
+  assert(index.docs.length === bookmarks.length, `Index docs ${index.docs.length} !== ${bookmarks.length}`);
+  assert(embeddings.length === bookmarks.length * EMBEDDING_DIMS, `Embedding buffer length ${embeddings.length}`);
   assert(visual.length === index.visualCount * VISUAL_DIMS, `Visual buffer length ${visual.length}`);
   assert(index.mediaOk + index.mediaFail === index.mediaCandidates, "Media success/fail counts do not add up");
   assert(index.vlmModel === "onnx-community/Florence-2-base-ft", `Unexpected VLM ${index.vlmModel}`);
@@ -92,7 +91,7 @@ async function main() {
   const multiFrameDocs = index.docs.filter((doc) => (doc.visualCaption || "").length > 0);
   assert(multiFrameDocs.length > 0, "Expected captioned media docs");
 
-  for (let row = 0; row < 1185; row += 1) {
+  for (let row = 0; row < bookmarks.length; row += 1) {
     let norm = 0;
     for (let i = 0; i < EMBEDDING_DIMS; i += 1) {
       const value = embeddings[row * EMBEDDING_DIMS + i];

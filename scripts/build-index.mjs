@@ -31,6 +31,7 @@ import {
 import { sampleBookmarkMedia } from "./media-sample.mjs";
 import { captionImage, loadVlm, mergeOcr, synthesizeCaption } from "./vlm.mjs";
 import { VISUAL_VOCAB, visualPrompt } from "./visual-vocab.mjs";
+import { buildAgentFiles } from "./build-agent-files.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourcePath = path.join(root, "data", "bookmarks.json");
@@ -499,6 +500,18 @@ async function main() {
   await writeFile(path.join(committedCacheDir, "manifest.json"), manifestText);
   await writeFile(path.join(committedCacheDir, "text.bin"), embeddingsBuffer);
   await writeFile(path.join(committedCacheDir, "visual.bin"), visualBuffer);
+
+  const visualById = new Map(
+    docs.map((doc) => [
+      String(doc.id),
+      {
+        visual_caption: doc.visualCaption || "",
+        visual_tags: doc.visualTags || [],
+        visual_ocr: doc.visualOcr || "",
+      },
+    ]),
+  );
+  await buildAgentFiles({ bookmarks, visuals: visualById });
 
   const elapsed = ((Date.now() - started) / 1000).toFixed(2);
   console.log(`Wrote index for ${bookmarks.length} bookmarks`);
