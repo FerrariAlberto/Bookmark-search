@@ -85,7 +85,7 @@ const TOPIC_RULES = [
   { id: "ai", label: "AI", pattern: /\b(ai|claude|opus|gpt|chatgpt|llm|agent|codex|nano banana|astra)\b|人工知能|生成/i },
   { id: "3d", label: "3D", pattern: /\b(3d|blender|unity|mesh(?:es)?|fbx|gltf|vrm|avatars?)\b|３Ｄ|モデル/i },
   { id: "gamedev", label: "Game Dev", pattern: /\b(gamedev|indiedev|indiegame|godot|unity3d|unreal|game maker|steam)\b|#gamedev|#indiedev|ゲーム/i },
-  { id: "animation", label: "Animation", pattern: /(?:\b|(?<=\d)|#)animat(?:e|es|ed|ing|ion|ions|or|ors)?\b|\b(spine|rig(?:s|ged|ging)?|ik|motions?|vfx|shaders?)\b|アニメ|表情/i },
+  { id: "animation", label: "Animation", pattern: /animat(?:e|es|ed|ing|ion|ions|or|ors)?\b|\b(spine|rig(?:s|ged|ging)?|ik|motions?|vfx|shaders?)\b|アニメ|表情/i },
   { id: "rendering", label: "Rendering", pattern: /\b(shaders?|render(?:s|ed|ing|er|ers)?|gi|global illumination|luts?|textures?|gpu|occlusion)\b|レンダ/i },
 ];
 
