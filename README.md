@@ -51,7 +51,13 @@ The workflow `.github/workflows/deploy-pages.yml` installs `ffmpeg` if needed, c
 
 ## Updating bookmarks
 
-Replace or regenerate `data/bookmarks.json` and push to `main`. The Pages workflow rebuilds only new or changed bookmarks and redeploys.
+New bookmarks can be imported for free, without the X API.
+
+**Desktop:** export JSON with the free [Twitter Web Exporter](https://github.com/prinsss/twitter-web-exporter), or open [x.com/i/bookmarks](https://x.com/i/bookmarks), paste `scripts/export_bookmarks_snippet.js` into the DevTools console, and save the copied JSON. Upload that file to `imports/` on GitHub. A push of `imports/*.json` to `main` runs **Import X Bookmarks**, prepends only new posts, and redeploys Pages.
+
+**Phone:** open the repository **Actions** tab, choose **Import X Bookmarks**, tap **Run workflow**, and paste one or more X URLs into `json_or_urls`. The workflow fetches public post metadata, skips unreachable posts, and redeploys only when something new was added.
+
+You can still replace `data/bookmarks.json` directly. The Pages workflow rebuilds only new or changed bookmarks.
 
 ## Verification
 
